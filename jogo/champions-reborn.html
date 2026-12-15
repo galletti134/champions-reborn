@@ -231,6 +231,8 @@ const bossHp   = st => {
   return Math.ceil(enemyHp(st) * BAL.bossMult * extra);
 };
 const isBossSt = st => st % 10 === 0;   // boss = fim de mundo
+// fase "vista": a do mundo anterior que o jogador escolheu para farmar, ou a do avanço (G.stage)
+const viewStage = () => (typeof battle !== 'undefined' && battle.farmAt) || G.stage;
 // ouro cresce exatamente 20% por fase, independente do HP
 const GOLD_STAGE1 = Math.ceil(BAL.hpBase * BAL.goldRate);
 // ouro acompanha o mundo tambem
@@ -983,6 +985,7 @@ function drawParticles() {
 'use strict';
 
 const battle = {
+  farmAt: 0,          // fase (>0) de um mundo anterior em que o jogador está farmando; 0 = avanço normal
   enemy: null,
   heroes: [],
   popups: [],
@@ -1185,8 +1188,8 @@ const INTRO_TIME = 1.9;
 const LAND_AT = 0.3;           // fração da entrada em que o chefe encosta no chão
 
 function spawnEnemy(farm) {
-  const st = G.stage;
-  const boss = isBossSt(st) && !farm;
+  const st = viewStage();
+  const boss = isBossSt(st) && !farm && !battle.farmAt;
   const m = boss ? monsterFor(st) : monsterFor(st - (isBossSt(st) ? 1 : 0));   // monstro comum do mundo da fase
   // tipos de monstro comum (só a aparência e o HP mudam; ouro acompanha o HP, então
   // a média continua a mesma). O tesouro dá muito ouro mas foge e NÃO avança a fase.
@@ -1206,6 +1209,7 @@ function spawnEnemy(farm) {
     type, goldMul: gMul, label, life, maxLife: life, mech, mechDone: false, invul: false, phase: null, fled: false,
     kind: m,
     sprite: m.sprite,
+    stage: st,
     boss,
     hp, maxHp: hp,
     x: W / 2,
@@ -1227,12 +1231,35 @@ function spawnEnemy(farm) {
   battle.state = 'fighting';
   battle.deadTimer = 0;
   battle.combo = 0;
-  battle.farming = !!farm;
+  battle.farming = !!farm || !!battle.farmAt;
   battle.isBossFight = boss;
 }
 
 // O jogador aperta o botão BOSS: só faz sentido no fim do mundo
+// farmar num mundo anterior (os monstros dão o ouro da fase 9 daquele mundo) e voltar ao avanço
+function startFarm(num) {
+  const st = num * 10 - 1;
+  if (num >= worldNumber(G.stage)) return;
+  battle.farmAt = st; ui.panel = null;
+  battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
+  for (const k in allyStates) delete allyStates[k];
+  battle.slide = null; battle.freeze = 0;
+  spawnEnemy(true);
+  battle.banner = { title: 'FARMANDO', sub: 'MUNDO ' + num + ' · ' + WORLDS[num - 1].name, color: '#ff9a5a', age: 0, life: 1.8 };
+  sfx('world');
+}
+function backToProgress() {
+  if (!battle.farmAt) return;
+  battle.farmAt = 0; ui.panel = null;
+  battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
+  for (const k in allyStates) delete allyStates[k];
+  spawnEnemy(isBossSt(G.stage));            // no fim do mundo espera o botão BOSS em vez de lutar na hora
+  battle.banner = { title: 'DE VOLTA AO AVANÇO', sub: 'MUNDO ' + worldNumber(G.stage), color: '#c8a8ff', age: 0, life: 1.6 };
+  sfx('world');
+}
+
 function tryBoss() {
+  if (battle.farmAt) { toast('VOLTE AO AVANÇO PARA DESAFIAR O BOSS'); return; }
   if (!isBossSt(G.stage)) { toast('O BOSS APARECE NA FASE 10'); return; }
   if (battle.state === 'fighting' && battle.isBossFight) return;   // já está com ele
   battle.farmCount = 0;
@@ -1314,7 +1341,7 @@ function hitEnemy(amount, src, isCrit, opt) {
 
 function onEnemyDead() {
   const e = battle.enemy;
-  const gold = killGold(e.maxHp, G.stage) * (e.boss ? 6 : 1) * (e.goldMul || 1) * goldMul();
+  const gold = killGold(e.maxHp, e.stage || G.stage) * (e.boss ? 6 : 1) * (e.goldMul || 1) * goldMul();
   G.gold += gold;
   G.kills++;
   const msgs = track('kills', 1);
@@ -1607,7 +1634,7 @@ function drawBattle() {
     ctx.save(); ctx.translate((1 - ek) * W, 0); drawScene(battle.slide.to, t); ctx.restore();
     ctx.restore();
   } else {
-    drawScene(worldOf(G.stage), t);
+    drawScene(worldOf(viewStage()), t);
   }
 
   if (!e) { ctx.restore(); return; }
@@ -1764,11 +1791,13 @@ function drawHUD() {
   ctx.fillRect(0, HUD_H - 3, W, 3);
 
   // mundo + fase
-  const wn = WORLDS[worldOf(G.stage)].name;
+  const vs = viewStage();
+  const wn = WORLDS[worldOf(vs)].name;
   txt(wn, 26, 40, 22, '#c8a8ff', { weight: 800 });
-  const wnum = worldNumber(G.stage), sw = stageInWorld(G.stage);
+  const wnum = worldNumber(vs), sw = stageInWorld(vs);
   let farmTag = '';
-  if (battle.farming) farmTag = '  ·  FARMANDO';
+  if (battle.farmAt) farmTag = '  ·  FARMANDO';
+  else if (battle.farming) farmTag = '  ·  FARMANDO';
   else if (battle.isBossFight && battle.state === 'fighting') farmTag = '  ·  CHEFE';
   else if (isBossSt(G.stage)) farmTag = '  ·  BOSS DISPONÍVEL';
   txt(`MUNDO ${wnum} · FASE ${sw}/10`, 26, 68, 17, '#8a7aa8');
@@ -1927,6 +1956,18 @@ function drawMetalButton(x, y, w, h, label, active) {
 const BOSS_BTN = { x: W - 210, y: ARENA.y + ARENA.h - 150, w: 190, h: 104 };
 
 function drawBossButton() {
+  if (battle.farmAt) {                      // farmando um mundo anterior: botão para voltar ao avanço
+    const b = BOSS_BTN, pulse = 0.5 + 0.5 * Math.sin(battle.t * 3);
+    ctx.save(); ctx.globalAlpha = 0.9;
+    const g = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+    g.addColorStop(0, '#6a4aff'); g.addColorStop(1, '#2a1a8a');
+    ctx.fillStyle = g; roundRect(ctx, b.x, b.y, b.w, b.h, 18); ctx.fill();
+    ctx.strokeStyle = '#d8c8ff'; ctx.lineWidth = 3; roundRect(ctx, b.x, b.y, b.w, b.h, 18); ctx.stroke();
+    ctx.restore();
+    txt('VOLTAR', b.x + b.w / 2, b.y + 46, 30, '#fff8e8', { align: 'center', weight: 900, stroke: '#1a0a4a', strokeSize: 6 });
+    txt('ao avanço · mundo ' + worldNumber(G.stage), b.x + b.w / 2, b.y + 78, 15, '#d8d0ff', { align: 'center', weight: 700 });
+    return;
+  }
   if (!isBossSt(G.stage)) return;          // só no fim do mundo
   if (battle.isBossFight && battle.state === 'fighting') return;  // já está lutando
 
@@ -2089,19 +2130,24 @@ function drawHeroPanel(px, py, pw, ph) {
 function drawMapPanel(px, py, pw, ph) {
   let y = py + 92;
   const rowH = 62;
-  const curWorld = worldNumber(G.stage);
+  const curWorld = worldNumber(G.stage), viewWorld = worldNumber(viewStage());
   for (let i = 0; i < WORLDS.length; i++) {
     const w = WORLDS[i], num = i + 1;
     const unlocked = num <= (G.maxWorld || 1);
-    const isHere = num === curWorld;
+    const isHere = num === viewWorld;                       // o mundo que está na tela
+    const canFarm = num < curWorld;                         // mundos anteriores: dá para voltar e farmar
     ctx.fillStyle = isHere ? 'rgba(120,90,40,0.72)' : (unlocked ? 'rgba(60,44,95,0.55)' : 'rgba(28,20,40,0.55)');
     roundRect(ctx, px + 20, y, pw - 40, rowH - 10, 12); ctx.fill();
     if (isHere) { ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.stroke(); }
+    else if (canFarm) { ctx.strokeStyle = '#8a6ad8'; ctx.lineWidth = 2; ctx.stroke(); }
 
     txt((unlocked ? '' : '🔒 ') + num + '. ' + w.name, px + 40, y + 26, 19,
         isHere ? '#ffe08a' : (unlocked ? '#e0d0ff' : '#6a5a82'), { weight: 800 });
-    txt(isHere ? 'VOCÊ ESTÁ AQUI' : (unlocked ? 'concluído' : 'bloqueado'),
-        px + pw - 60, y + 26, 14, isHere ? '#ffd24a' : '#8a7aa8', { align: 'right' });
+    let tag = unlocked ? 'concluído' : 'bloqueado', tagCol = '#8a7aa8';
+    if (isHere && battle.farmAt) { tag = 'FARMANDO AQUI · toque p/ voltar'; tagCol = '#ff9a5a'; }
+    else if (isHere) { tag = 'VOCÊ ESTÁ AQUI'; tagCol = '#ffd24a'; }
+    else if (canFarm) { tag = 'toque para FARMAR'; tagCol = '#c8b0ff'; }
+    txt(tag, px + pw - 60, y + 26, 14, tagCol, { align: 'right', weight: canFarm || isHere ? 800 : 400 });
 
     // faixa de dificuldade
     ctx.fillStyle = w.accent + '33';
@@ -2109,7 +2155,7 @@ function drawMapPanel(px, py, pw, ph) {
     y += rowH;
     if (y > py + ph - rowH) break;
   }
-  txt(`Fase atual: ${stageInWorld(G.stage)}/10 do mundo ${curWorld}`,
+  txt(battle.farmAt ? `Farmando o mundo ${viewWorld}. Seu avanço: mundo ${curWorld}, fase ${stageInWorld(G.stage)}/10` : `Fase atual: ${stageInWorld(G.stage)}/10 do mundo ${curWorld}`,
       px + 40, y + 18, 16, '#b8a8d0');
 }
 
@@ -2457,6 +2503,19 @@ function panelHitTest(mx, my) {
     return { type: 'none' };      // tocar dentro do painel não fecha nem bate
   }
 
+  if (ui.panel === 'map') {
+    let y = py + 92; const rowH = 62;
+    for (let i = 0; i < WORLDS.length; i++) {
+      if (my >= y && my <= y + rowH - 10 && mx >= px + 20 && mx <= px + pw - 20) {
+        const num = i + 1;
+        if (num < worldNumber(G.stage) || (battle.farmAt && num === worldNumber(G.stage))) return { type: 'world', num };
+        return { type: 'none' };
+      }
+      y += rowH; if (y > py + ph - rowH) break;
+    }
+    return { type: 'none' };
+  }
+
   if (ui.panel === 'heroes') {
     let y = py + 90; const rowH = 104;
     for (const d of HERO_DEFS) {
@@ -2518,7 +2577,7 @@ function tryRebirth() {
   ui.rebirthConfirm = 0; ui.panel = null;
   battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
   for (const k in allyStates) delete allyStates[k];
-  battle.slide = null; battle.freeze = 0;
+  battle.slide = null; battle.freeze = 0; battle.farmAt = 0;
   spawnEnemy(false);
   battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA · ' + kaelInfo().name.toUpperCase(), color: '#ffb0e8', age: 0, life: 2.2 };
   battle.zoom = 1; battle.flash = 0.6; sfx('world'); vib([60, 40, 120]);
@@ -2589,6 +2648,7 @@ function handleTap(gx, gy) {
       else if (hit.type === 'upgrade') tryUpgrade(hit.id);
       else if (hit.type === 'tab') { ui.tab = hit.id; ui.rebirthConfirm = 0; sfx('click'); }
       else if (hit.type === 'rebirth') tryRebirth();
+      else if (hit.type === 'world') { if (hit.num === worldNumber(viewStage())) { if (battle.farmAt) backToProgress(); } else if (hit.num === worldNumber(G.stage) && battle.farmAt) backToProgress(); else startFarm(hit.num); }
       else if (hit.type === 'prof') profAction(hit.id);
       return;
     }
@@ -2599,7 +2659,10 @@ function handleTap(gx, gy) {
   }
 
   // botão BOSS (fica por cima de tudo na arena)
-  if (isBossSt(G.stage) && !(battle.isBossFight && battle.state === 'fighting')) {
+  if (battle.farmAt) {
+    const b = BOSS_BTN;
+    if (gx >= b.x && gx <= b.x + b.w && gy >= b.y && gy <= b.y + b.h) { backToProgress(); return; }
+  } else if (isBossSt(G.stage) && !(battle.isBossFight && battle.state === 'fighting')) {
     const b = BOSS_BTN;
     if (gx >= b.x && gx <= b.x + b.w && gy >= b.y && gy <= b.y + b.h) { tryBoss(); return; }
   }
@@ -2673,7 +2736,7 @@ function frame(now) {
 
     acc += dt;
     updateBattle(dt);
-    musicTick(worldOf(G.stage), !!(battle.isBossFight && battle.state === 'fighting' && battle.enemy && battle.enemy.intro <= 0));
+    musicTick(worldOf(viewStage()), !!(battle.isBossFight && battle.state === 'fighting' && battle.enemy && battle.enemy.intro <= 0));
     autosaveTick(dt);
 
     ctx.clearRect(0, 0, W, H);
@@ -2736,6 +2799,7 @@ function enterProfile(id) {
   window.__loaded = true;
   loadGame();
   checkOffline();
+  battle.farmAt = 0;
   spawnEnemy();
   ui.login = false; ui.panel = null;
   lastT = performance.now();

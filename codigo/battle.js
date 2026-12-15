@@ -4,6 +4,7 @@
 'use strict';
 
 const battle = {
+  farmAt: 0,          // fase (>0) de um mundo anterior em que o jogador está farmando; 0 = avanço normal
   enemy: null,
   heroes: [],
   popups: [],
@@ -206,8 +207,8 @@ const INTRO_TIME = 1.9;
 const LAND_AT = 0.3;           // fração da entrada em que o chefe encosta no chão
 
 function spawnEnemy(farm) {
-  const st = G.stage;
-  const boss = isBossSt(st) && !farm;
+  const st = viewStage();
+  const boss = isBossSt(st) && !farm && !battle.farmAt;
   const m = boss ? monsterFor(st) : monsterFor(st - (isBossSt(st) ? 1 : 0));   // monstro comum do mundo da fase
   // tipos de monstro comum (só a aparência e o HP mudam; ouro acompanha o HP, então
   // a média continua a mesma). O tesouro dá muito ouro mas foge e NÃO avança a fase.
@@ -227,6 +228,7 @@ function spawnEnemy(farm) {
     type, goldMul: gMul, label, life, maxLife: life, mech, mechDone: false, invul: false, phase: null, fled: false,
     kind: m,
     sprite: m.sprite,
+    stage: st,
     boss,
     hp, maxHp: hp,
     x: W / 2,
@@ -248,12 +250,35 @@ function spawnEnemy(farm) {
   battle.state = 'fighting';
   battle.deadTimer = 0;
   battle.combo = 0;
-  battle.farming = !!farm;
+  battle.farming = !!farm || !!battle.farmAt;
   battle.isBossFight = boss;
 }
 
 // O jogador aperta o botão BOSS: só faz sentido no fim do mundo
+// farmar num mundo anterior (os monstros dão o ouro da fase 9 daquele mundo) e voltar ao avanço
+function startFarm(num) {
+  const st = num * 10 - 1;
+  if (num >= worldNumber(G.stage)) return;
+  battle.farmAt = st; ui.panel = null;
+  battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
+  for (const k in allyStates) delete allyStates[k];
+  battle.slide = null; battle.freeze = 0;
+  spawnEnemy(true);
+  battle.banner = { title: 'FARMANDO', sub: 'MUNDO ' + num + ' · ' + WORLDS[num - 1].name, color: '#ff9a5a', age: 0, life: 1.8 };
+  sfx('world');
+}
+function backToProgress() {
+  if (!battle.farmAt) return;
+  battle.farmAt = 0; ui.panel = null;
+  battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
+  for (const k in allyStates) delete allyStates[k];
+  spawnEnemy(isBossSt(G.stage));            // no fim do mundo espera o botão BOSS em vez de lutar na hora
+  battle.banner = { title: 'DE VOLTA AO AVANÇO', sub: 'MUNDO ' + worldNumber(G.stage), color: '#c8a8ff', age: 0, life: 1.6 };
+  sfx('world');
+}
+
 function tryBoss() {
+  if (battle.farmAt) { toast('VOLTE AO AVANÇO PARA DESAFIAR O BOSS'); return; }
   if (!isBossSt(G.stage)) { toast('O BOSS APARECE NA FASE 10'); return; }
   if (battle.state === 'fighting' && battle.isBossFight) return;   // já está com ele
   battle.farmCount = 0;
@@ -335,7 +360,7 @@ function hitEnemy(amount, src, isCrit, opt) {
 
 function onEnemyDead() {
   const e = battle.enemy;
-  const gold = killGold(e.maxHp, G.stage) * (e.boss ? 6 : 1) * (e.goldMul || 1) * goldMul();
+  const gold = killGold(e.maxHp, e.stage || G.stage) * (e.boss ? 6 : 1) * (e.goldMul || 1) * goldMul();
   G.gold += gold;
   G.kills++;
   const msgs = track('kills', 1);
@@ -628,7 +653,7 @@ function drawBattle() {
     ctx.save(); ctx.translate((1 - ek) * W, 0); drawScene(battle.slide.to, t); ctx.restore();
     ctx.restore();
   } else {
-    drawScene(worldOf(G.stage), t);
+    drawScene(worldOf(viewStage()), t);
   }
 
   if (!e) { ctx.restore(); return; }

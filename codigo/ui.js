@@ -53,11 +53,13 @@ function drawHUD() {
   ctx.fillRect(0, HUD_H - 3, W, 3);
 
   // mundo + fase
-  const wn = WORLDS[worldOf(G.stage)].name;
+  const vs = viewStage();
+  const wn = WORLDS[worldOf(vs)].name;
   txt(wn, 26, 40, 22, '#c8a8ff', { weight: 800 });
-  const wnum = worldNumber(G.stage), sw = stageInWorld(G.stage);
+  const wnum = worldNumber(vs), sw = stageInWorld(vs);
   let farmTag = '';
-  if (battle.farming) farmTag = '  ·  FARMANDO';
+  if (battle.farmAt) farmTag = '  ·  FARMANDO';
+  else if (battle.farming) farmTag = '  ·  FARMANDO';
   else if (battle.isBossFight && battle.state === 'fighting') farmTag = '  ·  CHEFE';
   else if (isBossSt(G.stage)) farmTag = '  ·  BOSS DISPONÍVEL';
   txt(`MUNDO ${wnum} · FASE ${sw}/10`, 26, 68, 17, '#8a7aa8');
@@ -216,6 +218,18 @@ function drawMetalButton(x, y, w, h, label, active) {
 const BOSS_BTN = { x: W - 210, y: ARENA.y + ARENA.h - 150, w: 190, h: 104 };
 
 function drawBossButton() {
+  if (battle.farmAt) {                      // farmando um mundo anterior: botão para voltar ao avanço
+    const b = BOSS_BTN, pulse = 0.5 + 0.5 * Math.sin(battle.t * 3);
+    ctx.save(); ctx.globalAlpha = 0.9;
+    const g = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+    g.addColorStop(0, '#6a4aff'); g.addColorStop(1, '#2a1a8a');
+    ctx.fillStyle = g; roundRect(ctx, b.x, b.y, b.w, b.h, 18); ctx.fill();
+    ctx.strokeStyle = '#d8c8ff'; ctx.lineWidth = 3; roundRect(ctx, b.x, b.y, b.w, b.h, 18); ctx.stroke();
+    ctx.restore();
+    txt('VOLTAR', b.x + b.w / 2, b.y + 46, 30, '#fff8e8', { align: 'center', weight: 900, stroke: '#1a0a4a', strokeSize: 6 });
+    txt('ao avanço · mundo ' + worldNumber(G.stage), b.x + b.w / 2, b.y + 78, 15, '#d8d0ff', { align: 'center', weight: 700 });
+    return;
+  }
   if (!isBossSt(G.stage)) return;          // só no fim do mundo
   if (battle.isBossFight && battle.state === 'fighting') return;  // já está lutando
 
@@ -378,19 +392,24 @@ function drawHeroPanel(px, py, pw, ph) {
 function drawMapPanel(px, py, pw, ph) {
   let y = py + 92;
   const rowH = 62;
-  const curWorld = worldNumber(G.stage);
+  const curWorld = worldNumber(G.stage), viewWorld = worldNumber(viewStage());
   for (let i = 0; i < WORLDS.length; i++) {
     const w = WORLDS[i], num = i + 1;
     const unlocked = num <= (G.maxWorld || 1);
-    const isHere = num === curWorld;
+    const isHere = num === viewWorld;                       // o mundo que está na tela
+    const canFarm = num < curWorld;                         // mundos anteriores: dá para voltar e farmar
     ctx.fillStyle = isHere ? 'rgba(120,90,40,0.72)' : (unlocked ? 'rgba(60,44,95,0.55)' : 'rgba(28,20,40,0.55)');
     roundRect(ctx, px + 20, y, pw - 40, rowH - 10, 12); ctx.fill();
     if (isHere) { ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.stroke(); }
+    else if (canFarm) { ctx.strokeStyle = '#8a6ad8'; ctx.lineWidth = 2; ctx.stroke(); }
 
     txt((unlocked ? '' : '🔒 ') + num + '. ' + w.name, px + 40, y + 26, 19,
         isHere ? '#ffe08a' : (unlocked ? '#e0d0ff' : '#6a5a82'), { weight: 800 });
-    txt(isHere ? 'VOCÊ ESTÁ AQUI' : (unlocked ? 'concluído' : 'bloqueado'),
-        px + pw - 60, y + 26, 14, isHere ? '#ffd24a' : '#8a7aa8', { align: 'right' });
+    let tag = unlocked ? 'concluído' : 'bloqueado', tagCol = '#8a7aa8';
+    if (isHere && battle.farmAt) { tag = 'FARMANDO AQUI · toque p/ voltar'; tagCol = '#ff9a5a'; }
+    else if (isHere) { tag = 'VOCÊ ESTÁ AQUI'; tagCol = '#ffd24a'; }
+    else if (canFarm) { tag = 'toque para FARMAR'; tagCol = '#c8b0ff'; }
+    txt(tag, px + pw - 60, y + 26, 14, tagCol, { align: 'right', weight: canFarm || isHere ? 800 : 400 });
 
     // faixa de dificuldade
     ctx.fillStyle = w.accent + '33';
@@ -398,7 +417,7 @@ function drawMapPanel(px, py, pw, ph) {
     y += rowH;
     if (y > py + ph - rowH) break;
   }
-  txt(`Fase atual: ${stageInWorld(G.stage)}/10 do mundo ${curWorld}`,
+  txt(battle.farmAt ? `Farmando o mundo ${viewWorld}. Seu avanço: mundo ${curWorld}, fase ${stageInWorld(G.stage)}/10` : `Fase atual: ${stageInWorld(G.stage)}/10 do mundo ${curWorld}`,
       px + 40, y + 18, 16, '#b8a8d0');
 }
 
@@ -744,6 +763,19 @@ function panelHitTest(mx, my) {
       if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return { type: 'rebirth' };
     }
     return { type: 'none' };      // tocar dentro do painel não fecha nem bate
+  }
+
+  if (ui.panel === 'map') {
+    let y = py + 92; const rowH = 62;
+    for (let i = 0; i < WORLDS.length; i++) {
+      if (my >= y && my <= y + rowH - 10 && mx >= px + 20 && mx <= px + pw - 20) {
+        const num = i + 1;
+        if (num < worldNumber(G.stage) || (battle.farmAt && num === worldNumber(G.stage))) return { type: 'world', num };
+        return { type: 'none' };
+      }
+      y += rowH; if (y > py + ph - rowH) break;
+    }
+    return { type: 'none' };
   }
 
   if (ui.panel === 'heroes') {

@@ -38,7 +38,7 @@ function tryRebirth() {
   ui.rebirthConfirm = 0; ui.panel = null;
   battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
   for (const k in allyStates) delete allyStates[k];
-  battle.slide = null; battle.freeze = 0;
+  battle.slide = null; battle.freeze = 0; battle.farmAt = 0;
   spawnEnemy(false);
   battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA · ' + kaelInfo().name.toUpperCase(), color: '#ffb0e8', age: 0, life: 2.2 };
   battle.zoom = 1; battle.flash = 0.6; sfx('world'); vib([60, 40, 120]);
@@ -109,6 +109,7 @@ function handleTap(gx, gy) {
       else if (hit.type === 'upgrade') tryUpgrade(hit.id);
       else if (hit.type === 'tab') { ui.tab = hit.id; ui.rebirthConfirm = 0; sfx('click'); }
       else if (hit.type === 'rebirth') tryRebirth();
+      else if (hit.type === 'world') { if (hit.num === worldNumber(viewStage())) { if (battle.farmAt) backToProgress(); } else if (hit.num === worldNumber(G.stage) && battle.farmAt) backToProgress(); else startFarm(hit.num); }
       else if (hit.type === 'prof') profAction(hit.id);
       return;
     }
@@ -119,7 +120,10 @@ function handleTap(gx, gy) {
   }
 
   // botão BOSS (fica por cima de tudo na arena)
-  if (isBossSt(G.stage) && !(battle.isBossFight && battle.state === 'fighting')) {
+  if (battle.farmAt) {
+    const b = BOSS_BTN;
+    if (gx >= b.x && gx <= b.x + b.w && gy >= b.y && gy <= b.y + b.h) { backToProgress(); return; }
+  } else if (isBossSt(G.stage) && !(battle.isBossFight && battle.state === 'fighting')) {
     const b = BOSS_BTN;
     if (gx >= b.x && gx <= b.x + b.w && gy >= b.y && gy <= b.y + b.h) { tryBoss(); return; }
   }
@@ -193,7 +197,7 @@ function frame(now) {
 
     acc += dt;
     updateBattle(dt);
-    musicTick(worldOf(G.stage), !!(battle.isBossFight && battle.state === 'fighting' && battle.enemy && battle.enemy.intro <= 0));
+    musicTick(worldOf(viewStage()), !!(battle.isBossFight && battle.state === 'fighting' && battle.enemy && battle.enemy.intro <= 0));
     autosaveTick(dt);
 
     ctx.clearRect(0, 0, W, H);
@@ -256,6 +260,7 @@ function enterProfile(id) {
   window.__loaded = true;
   loadGame();
   checkOffline();
+  battle.farmAt = 0;
   spawnEnemy();
   ui.login = false; ui.panel = null;
   lastT = performance.now();

@@ -169,6 +169,8 @@ const bossHp   = st => {
   return Math.ceil(enemyHp(st) * BAL.bossMult * extra);
 };
 const isBossSt = st => st % 10 === 0;   // boss = fim de mundo
+// fase "vista": a do mundo anterior que o jogador escolheu para farmar, ou a do avanço (G.stage)
+const viewStage = () => (typeof battle !== 'undefined' && battle.farmAt) || G.stage;
 // ouro cresce exatamente 20% por fase, independente do HP
 const GOLD_STAGE1 = Math.ceil(BAL.hpBase * BAL.goldRate);
 // ouro acompanha o mundo tambem
