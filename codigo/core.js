@@ -129,7 +129,14 @@ const G = {
   tapLevel: 1, critLevel: 0,
   heroes: {},
   kills: 0, bestCombo: 0,
-  sound: false, shake: true
+  sound: false, shake: true,
+  // ---- v1.4 (saves antigos não têm estes campos: ficam com o valor padrão)
+  taps: 0, crits: 0, bosses: 0, treasures: 0,
+  relics: {},              // id -> nível da relíquia
+  essence: 0, rebirths: 0, runBest: 1,
+  daily: null,             // missões do dia
+  ach: {},                 // conquistas já ganhas
+  lastSeen: 0              // para o ganho offline
 };
 HERO_DEFS.forEach(d => G.heroes[d.id] = { unlocked: false, level: 0 });
 
@@ -193,7 +200,7 @@ function heroBaseCost(id) {
 }
 function heroDps(id) {
   const d = HERO_DEFS.find(x => x.id === id), lv = G.heroes[id].level;
-  return lv <= 0 ? 0 : heroBaseDps(id) * Math.pow(d.dpsMul, lv - 1);
+  return lv <= 0 ? 0 : heroBaseDps(id) * Math.pow(d.dpsMul, lv - 1) * allyMul();
 }
 function heroCost(id) {
   const d = HERO_DEFS.find(x => x.id === id), lv = G.heroes[id].level;
@@ -210,7 +217,7 @@ function totalDps() {
 function mainHero() { return HERO_DEFS.find(d => d.isMain); }
 // ---------------- crítico
 function critChance() {
-  return Math.min(BAL.critMax, BAL.critChanceBase + G.critLevel * BAL.critPerLevel);
+  return Math.min(BAL.critMax, BAL.critChanceBase + G.critLevel * BAL.critPerLevel + relicLv('critico') * 0.02);
 }
 function critCost() {
   return Math.ceil(BAL.critCostBase * Math.pow(BAL.critCostMul, G.critLevel));
@@ -223,13 +230,14 @@ function clickDamageAvg() {
 
 // dano do clique do jogador — SEM arredondar (a casa decimal importa nos
 // primeiros níveis, senão comprar 3 níveis não muda nada na tela)
-function clickDamage() { return Math.round(tapDmg()); }
+function clickDamage() { return Math.round(tapDmg() * tapMul()); }
 function worldOf(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) % WORLDS.length; }
 function worldNumber(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) + 1; }
 function stageInWorld(stage) { return ((stage - 1) % STAGES_PER_WORLD) + 1; }
 
 // --------------------------------------------------------------------- save
 function saveGame() {
+  G.lastSeen = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) {}
 }
 function loadGame() {
@@ -241,8 +249,133 @@ function loadGame() {
 
     for (const d of HERO_DEFS)
       if (!G.heroes[d.id]) G.heroes[d.id] = { unlocked: false, level: 0 };
+    if (!G.relics || typeof G.relics !== 'object') G.relics = {};
+    if (!G.ach || typeof G.ach !== 'object') G.ach = {};
+    if (!(G.runBest >= 1)) G.runBest = G.bestStage || 1;
 
   } catch (e) {}
+}
+
+// ============================================================ v1.4: relíquias etc.
+// Tudo aqui é BÔNUS POR CIMA da economia base: sem relíquias nem essência todos os
+// multiplicadores valem 1 e as fórmulas acima ficam exatamente como antes.
+const RELICS = [
+  { id: 'toque',   name: 'LUVA DO TITÃ',     desc: 'dano do toque',            per: 0.10, unit: '%', color: '#ffd24a' },
+  { id: 'aliados', name: 'ESTANDARTE REAL',  desc: 'DPS dos aliados',          per: 0.10, unit: '%', color: '#7ad0ff' },
+  { id: 'critico', name: 'OLHO DO FALCÃO',   desc: 'chance de crítico (pontos)', per: 0.02, unit: 'pt', color: '#ff7a7a' },
+  { id: 'ouro',    name: 'COFRE DO DRAGÃO',  desc: 'ouro ganho',               per: 0.10, unit: '%', color: '#ffb84a' },
+  { id: 'tesouro', name: 'BÚSSOLA DOURADA',  desc: 'chance de monstro de tesouro', per: 0.25, unit: '%', color: '#9aff9a' }
+];
+const relicLv = id => (G.relics && G.relics[id]) || 0;
+function relicMul(id) {
+  const r = RELICS.find(x => x.id === id);
+  return 1 + (r ? r.per : 0) * relicLv(id);
+}
+const ESSENCE_BONUS = 0.15;                       // +15% de dano por essência
+const essenceMul = () => 1 + ESSENCE_BONUS * G.essence;
+const tapMul  = () => relicMul('toque')   * essenceMul();
+const allyMul = () => relicMul('aliados') * essenceMul();
+const goldMul = () => relicMul('ouro');
+function giveRelic(id) {
+  const r = id ? RELICS.find(x => x.id === id) : pick(RELICS);
+  G.relics[r.id] = relicLv(r.id) + 1;
+  return r;
+}
+
+// ---- renascer (prestígio): precisa ter terminado pelo menos 3 mundos nesta rodada
+function essenceGain() {
+  const worldsDone = Math.floor((G.runBest - 1) / STAGES_PER_WORLD);
+  return Math.max(0, worldsDone - 2);
+}
+function doRebirth() {
+  const gain = essenceGain();
+  if (gain < 1) return false;
+  G.essence += gain; G.rebirths++;
+  G.gold = 0; G.stage = 1; G.worldIndex = 0; G.runBest = 1;
+  G.tapLevel = 1; G.critLevel = 0;
+  HERO_DEFS.forEach(d => G.heroes[d.id] = { unlocked: false, level: 0 });
+  G.heroes.kael.unlocked = true; G.heroes.kael.level = 1;
+  return true;
+}
+
+// ---- evolução visual dos heróis (só aparência)
+const evoTier = lv => lv >= 50 ? 3 : (lv >= 25 ? 2 : (lv >= 10 ? 1 : 0));
+
+// ---- ganho offline: parte do ouro que os aliados ganhariam farmando a fase atual
+const OFFLINE = { maxHours: 6, minSecs: 120, eff: 0.3, maxKps: 0.8 };
+function offlineGold(secs) {
+  secs = Math.min(secs, OFFLINE.maxHours * 3600);
+  const dps = totalDps();
+  if (!(dps > 0) || secs < OFFLINE.minSecs) return 0;
+  const hp = enemyHp(G.stage);
+  const kps = Math.min(dps / hp, OFFLINE.maxKps);
+  return Math.floor(secs * kps * killGold(hp, G.stage) * OFFLINE.eff * goldMul());
+}
+
+// ---- missões do dia e conquistas
+const MISSION_POOL = [
+  { id: 'kills',    n: 50,  stat: 'kills',     txt: n => 'Derrote ' + n + ' monstros' },
+  { id: 'taps',     n: 200, stat: 'taps',      txt: n => 'Dê ' + n + ' toques' },
+  { id: 'crits',    n: 25,  stat: 'crits',     txt: n => 'Acerte ' + n + ' críticos' },
+  { id: 'boss',     n: 1,   stat: 'bosses',    txt: n => 'Derrote ' + n + ' chefe' },
+  { id: 'treasure', n: 1,   stat: 'treasures', txt: n => 'Pegue ' + n + ' monstro de tesouro' },
+  { id: 'combo',    n: 30,  stat: 'combo',     txt: n => 'Faça um combo de ' + n, max: true }
+];
+const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+function dailyEnsure() {
+  const k = todayKey();
+  if (G.daily && G.daily.date === k) return;
+  let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const pool = MISSION_POOL.map(m => m.id), ids = [];
+  while (ids.length < 3) { h = (h * 1103515245 + 12345) >>> 0; const id = pool.splice(h % pool.length, 1)[0]; ids.push(id); }
+  G.daily = { date: k, ids, prog: {}, done: [false, false, false], bonus: false };
+}
+const missionGold = () => Math.max(50, killGold(1, G.stage) * 40);
+// registra progresso; devolve textos de recompensa para avisar o jogador
+function track(stat, n, isMax) {
+  dailyEnsure();
+  const pr = G.daily.prog;
+  pr[stat] = isMax ? Math.max(pr[stat] || 0, n) : (pr[stat] || 0) + (n === undefined ? 1 : n);
+  const msgs = [];
+  G.daily.ids.forEach((id, i) => {
+    const m = MISSION_POOL.find(x => x.id === id);
+    if (!G.daily.done[i] && m.stat === stat && (pr[stat] || 0) >= m.n) {
+      G.daily.done[i] = true;
+      const g = missionGold(); G.gold += g;
+      msgs.push('MISSÃO CUMPRIDA! +' + fmt(g) + ' ouro');
+    }
+  });
+  if (!G.daily.bonus && G.daily.done.every(Boolean)) {
+    G.daily.bonus = true;
+    const r = giveRelic();
+    msgs.push('TODAS AS MISSÕES! ' + r.name + ' Nv ' + relicLv(r.id));
+  }
+  return msgs;
+}
+const ACHIEVEMENTS = [
+  { id: 'k100',  txt: 'Derrote 100 monstros',   ok: () => G.kills >= 100 },
+  { id: 'k1000', txt: 'Derrote 1.000 monstros', ok: () => G.kills >= 1000 },
+  { id: 'k5000', txt: 'Derrote 5.000 monstros', ok: () => G.kills >= 5000 },
+  { id: 'w2',    txt: 'Chegue ao mundo 2',      ok: () => G.bestStage >= 11 },
+  { id: 'w4',    txt: 'Chegue ao mundo 4',      ok: () => G.bestStage >= 31 },
+  { id: 'w7',    txt: 'Chegue ao mundo 7',      ok: () => G.bestStage >= 61 },
+  { id: 'b5',    txt: 'Derrote 5 chefes',       ok: () => G.bosses >= 5 },
+  { id: 'c50',   txt: 'Combo de 50',            ok: () => G.bestCombo >= 50 },
+  { id: 'c100',  txt: 'Combo de 100',           ok: () => G.bestCombo >= 100 },
+  { id: 't10',   txt: 'Pegue 10 tesouros',      ok: () => G.treasures >= 10 },
+  { id: 'rb1',   txt: 'Renasça uma vez',        ok: () => G.rebirths >= 1 },
+  { id: 'team',  txt: 'Recrute os 8 aliados',   ok: () => HERO_DEFS.filter(d => !d.isMain && G.heroes[d.id].unlocked).length >= 8 }
+];
+function checkAchievements() {
+  const out = [];
+  for (const a of ACHIEVEMENTS) {
+    if (!G.ach[a.id] && a.ok()) {
+      G.ach[a.id] = true;
+      const r = giveRelic();
+      out.push('CONQUISTA: ' + a.txt + '  +' + r.name);
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ monstros

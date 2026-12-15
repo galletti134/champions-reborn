@@ -94,6 +94,7 @@ function launchAllyShot(a, cfg, e) {
 }
 
 function fireAllies(dt, e) {
+  if (battle.freeze > 0 || e.invul) return;           // aliados congelados / alvo sumido
   for (const a of allyList()) {
     const cfg = ALLY_ATTACK[a.d.id] || ALLY_ATTACK_DEFAULT;
     const st = allyState(a.d.id);
@@ -116,7 +117,7 @@ function resolveShot(s) {
                    age: 0, life: s.kind === 'slash' ? 0.26 : 0.22, rot: rand(-0.9, 0.9) });
   spawnParticles(s.to.x, s.to.y, s.color, 6, { min: 100, max: 300, life: 0.35, r: 4 });
   sfx('hit');
-  if (e && s.e === e && !e.isDead && battle.state === 'fighting') hitEnemy(s.dmg, 'ally', false, { color: s.color });
+  if (e && s.e === e && !e.isDead && battle.state === 'fighting') hitEnemy(s.dmg, 'ally', false, { color: s.color, inflight: true });
 }
 
 function updateShots(dt) {
@@ -208,8 +209,22 @@ function spawnEnemy(farm) {
   const st = G.stage;
   const boss = isBossSt(st) && !farm;
   const m = boss ? monsterFor(st) : monsterFor(1 + Math.floor(Math.random() * Math.max(1, st)));
-  const hp = boss ? bossHp(st) : enemyHp(st);
+  // tipos de monstro comum (só a aparência e o HP mudam; ouro acompanha o HP, então
+  // a média continua a mesma). O tesouro dá muito ouro mas foge e NÃO avança a fase.
+  let type = 'normal', hpMul = 1, gMul = 1, label = null, life;
+  if (!boss && st >= 2) {
+    const tc = 0.04 * relicMul('tesouro'), r = Math.random();
+    if (r < tc && !battle.lastTreasure) { type = 'tesouro'; hpMul = 0.7; gMul = 8; label = 'MONSTRO DO TESOURO'; life = 6; }
+    else if (r < tc + 0.14) { type = 'veloz'; hpMul = 0.5; gMul = 0.5; label = 'VELOZ · ' + m.name; life = 5; }
+    else if (r < tc + 0.28) { type = 'blindado'; hpMul = 2; gMul = 2.4; label = 'BLINDADO · ' + m.name; }
+  }
+  battle.lastTreasure = type === 'tesouro';
+  const hp = (boss ? bossHp(st) : enemyHp(st)) * hpMul;
+  // mecânica especial do chefe (a partir do mundo 2); sempre PAUSA o tempo, então não pesa no balanceamento
+  const wn = worldNumber(st);
+  const mech = boss && wn >= 2 ? ['vanish', 'freeze', 'shield'][(wn - 2) % 3] : null;
   battle.enemy = {
+    type, goldMul: gMul, label, life, maxLife: life, mech, mechDone: false, invul: false, phase: null, fled: false,
     kind: m,
     sprite: m.sprite,
     boss,
@@ -250,6 +265,14 @@ function tryBoss() {
 function hitEnemy(amount, src, isCrit, opt) {
   const e = battle.enemy;
   if (!e || e.isDead) return;
+  if (e.invul && !(opt && opt.inflight)) {            // sumido ou com escudo
+    if (e.phase && e.phase.type === 'shield' && src === 'tap') {
+      e.phase.hits++; sfx('hit'); battle.shake = Math.min(1, battle.shake + 0.2);
+      spawnParticles(e.x + rand(-120, 120), e.y - rand(150, 550), '#9ae8ff', 6, { min: 100, max: 300, life: 0.4, r: 4 });
+      if (e.phase.hits >= e.phase.need) endPhase(e);
+    }
+    return;
+  }
   // NÃO arredondar: nos primeiros níveis o dano é 1,07 / 1,14 / 1,22...
   // arredondar aqui fazia 3 níveis comprados continuarem mostrando "2".
   const dmg = amount;
@@ -258,6 +281,9 @@ function hitEnemy(amount, src, isCrit, opt) {
   e.kick = Math.max(e.kick || 0, src === 'tap' ? (isCrit ? 1 : 0.7) : 0.3);   // tremida do monstro
   e.kdir = -(e.kdir || 1);
   if (src === 'tap') {
+    G.taps++; if (isCrit) G.crits++;
+    const ms = track('taps', 1).concat(isCrit ? track('crits', 1) : []);
+    if (ms.length) { toast(ms[0]); sfx('win'); }
     sfx(isCrit ? 'crit' : 'tap');
     if (isCrit) {
       battle.zoom = 1; vib(15);
@@ -291,6 +317,7 @@ function hitEnemy(amount, src, isCrit, opt) {
                            life: 1.3, age: 0, color: '#ffe066', size: 64, crit: true });
     }
     if (battle.combo > G.bestCombo) G.bestCombo = battle.combo;
+    { const ms = track('combo', battle.combo, true); if (ms.length) { toast(ms[0]); sfx('win'); } }
   }
 
   if (e.boss && !e.raged && e.hp > 0 && e.hp / e.maxHp < 0.3) {   // FÚRIA: só visual
@@ -308,9 +335,14 @@ function hitEnemy(amount, src, isCrit, opt) {
 
 function onEnemyDead() {
   const e = battle.enemy;
-  const gold = killGold(e.maxHp, G.stage) * (e.boss ? 6 : 1);
+  const gold = killGold(e.maxHp, G.stage) * (e.boss ? 6 : 1) * (e.goldMul || 1) * goldMul();
   G.gold += gold;
   G.kills++;
+  const msgs = track('kills', 1);
+  let relic = null;
+  if (e.boss) { G.bosses++; msgs.push(...track('bosses', 1)); relic = giveRelic(); }
+  if (e.type === 'tesouro') { G.treasures++; msgs.push(...track('treasures', 1)); }
+  if (msgs.length) toast(msgs[0]);
   battle.popups.push({
     x: e.x, y: e.y - 60, vy: -90, text: '+' + fmt(gold) + ' ◈',
     life: 1.4, age: 0, color: '#ffd24a', size: 46, crit: false
@@ -322,7 +354,7 @@ function onEnemyDead() {
   // clarão + onda + moedas voando até o contador de ouro
   battle.flash = e.boss ? 0.55 : 0.22;
   battle.fx.push({ kind: 'burst', x: e.x, y: e.y - (e.boss ? 430 : 330), color: '#ffffff', age: 0, life: 0.5, size: e.boss ? 420 : 230 });
-  const n = e.boss ? 18 : 6;
+  const n = e.boss ? 18 : (e.type === 'tesouro' ? 22 : 6);
   for (let i = 0; i < n; i++) {
     battle.coins.push({ x: e.x + rand(-50, 50), y: e.y - (e.boss ? 430 : 330) + rand(-60, 60),
                         vx: rand(-420, 420), vy: -rand(500, 1000), age: 0, fly: rand(0.35, 0.6), phase: 0, sp: 0, spin: rand(0, 6) });
@@ -330,11 +362,38 @@ function onEnemyDead() {
   if (e.boss) {
     sfx('bossDie'); vib([80, 40, 160]);
     battle.zoom = 1; battle.cheerT = 0;
-    battle.banner = { title: 'CHEFE DERROTADO!', sub: 'FASE CONCLUÍDA', color: '#ffd24a', age: 0, life: 1.7 };
+    battle.banner = { title: 'CHEFE DERROTADO!', sub: 'RELÍQUIA: ' + relic.name + ' Nv ' + relicLv(relic.id), color: '#ffd24a', age: 0, life: 1.7 };
     battle.timers.push({ t: 0.7, fn: () => sfx('win') });
+  } else if (e.type === 'tesouro') {
+    sfx('win');
+    battle.popups.push({ x: e.x, y: e.y - 560, vy: -70, text: 'TESOURO!', life: 1.3, age: 0, color: '#ffd24a', size: 70, crit: true });
   } else {
     sfx('kill');
   }
+}
+
+// monstro veloz / de tesouro fugiu: sem ouro (o veloz avança a fase, o tesouro não)
+function onEnemyFled() {
+  const e = battle.enemy;
+  e.isDead = true; e.fled = true;
+  battle.deadTimer = 0; battle.state = 'dead';
+  battle.popups.push({ x: e.x, y: e.y - 400, vy: -60, text: 'FUGIU!', life: 1.0, age: 0, color: '#b0b0c0', size: 56, crit: false });
+  sfx('fail');
+}
+
+// ---- mecânicas dos chefes (mundo 2+): todas PAUSAM o tempo de 20 s
+function startMech(e) {
+  e.mechDone = true;
+  const say = (t, c) => battle.popups.push({ x: e.x, y: e.y - 740, vy: -40, text: t, life: 1.6, age: 0, color: c, size: 70, crit: true });
+  battle.shake = 0.7; battle.zoom = 0.8; sfx('rage'); vib([30, 20, 30]);
+  if (e.mech === 'vanish') { say('SUMIU!', '#c8a8ff'); e.invul = true; e.phase = { type: 'vanish', t: 0, dur: 1.6 }; }
+  else if (e.mech === 'shield') { say('ESCUDO! TOQUE!', '#9ae8ff'); e.invul = true; e.phase = { type: 'shield', t: 0, dur: 4, hits: 0, need: 8 }; }
+  else if (e.mech === 'freeze') { say('CONGELOU!', '#7fd8ff'); battle.freeze = 3; }   // aliados param; seus toques valem x2
+}
+function endPhase(e) {
+  battle.fx.push({ kind: 'burst', x: e.x, y: e.y - 400, color: e.phase && e.phase.type === 'shield' ? '#9ae8ff' : '#c8a8ff', age: 0, life: 0.5, size: 300 });
+  spawnParticles(e.x, e.y - 350, '#ffffff', 20, { min: 150, max: 450, life: 0.6, r: 5 });
+  e.invul = false; e.phase = null; battle.shake = 0.6; sfx('kill');
 }
 
 // ---------------------------------------------------------------- timer
@@ -387,6 +446,14 @@ function updateBattle(dt) {
   }
 
   if (battle.state === 'fighting' && !(e.intro > 0)) {
+    if (e.life !== undefined && !e.isDead) {                    // veloz / tesouro: foge se demorar
+      e.life -= dt;
+      if (e.life <= 0) { onEnemyFled(); return; }
+    }
+    if (e.boss && e.mech && !e.mechDone && !e.isDead && e.hp / e.maxHp < 0.6) startMech(e);
+    if (e.phase) { e.phase.t += dt; if (e.phase.t >= e.phase.dur) endPhase(e); }
+    if (e.type === 'tesouro' && Math.random() < dt * 14)
+      spawnParticles(e.x + rand(-140, 140), e.y - rand(80, 480), '#ffe066', 1, { min: 10, max: 60, life: 0.6, r: 4, grav: -120 });
     // combo decai
     if (battle.comboTimer > 0) {
       battle.comboTimer -= dt;
@@ -396,7 +463,7 @@ function updateBattle(dt) {
     // (depois que o tempo do chefe acaba, não sai golpe novo; os que já estão em voo ainda contam)
     if (!e.isDead && !(e.boss && e.timer <= 0)) fireAllies(dt, e);
     // timer do chefe
-    if (e.boss && battle.freeze <= 0) {
+    if (e.boss && battle.freeze <= 0 && !e.phase) {
       e.timer = Math.max(0, e.timer - dt);
       // golpes dos aliados já disparados dentro do tempo ainda podem derrotar o chefe
       if (e.timer <= 0 && !battle.shots.some(s => s.e === e)) {
@@ -416,14 +483,15 @@ function updateBattle(dt) {
     battle.deadTimer += dt;
     e.dead = Math.min(1, battle.deadTimer * 2.2);
     if (battle.deadTimer > (e.boss ? 1.7 : 0.85)) {
-      if (battle.farming) {
+      if (battle.farming || e.type === 'tesouro') {
         // preso no boss: continua farmando monstros ate o jogador apertar BOSS
-        spawnEnemy(true);
+        spawnEnemy(battle.farming);
       } else {
         // boss derrotado -> avanca e troca de mundo a cada 10
         const prevWorld = worldOf(G.stage);
         G.stage++;
         if (G.stage > G.bestStage) G.bestStage = G.stage;
+        if (G.stage > G.runBest) G.runBest = G.stage;
         G.worldIndex = worldOf(G.stage);
         if (G.worldIndex !== prevWorld) {            // mudou de mundo: cenário desliza + faixa
           battle.slide = { from: prevWorld, to: G.worldIndex, k: 0 };
@@ -459,6 +527,13 @@ function updateExtras(dt) {
     ui.goldShown += (G.gold - ui.goldShown) * Math.min(1, dt * 6);
     if (G.gold - ui.goldShown < Math.max(0.5, G.gold * 1e-4)) ui.goldShown = G.gold;
   }
+  battle.chk = (battle.chk || 0) + dt;
+  if (battle.chk > 2) {
+    battle.chk = 0; dailyEnsure();
+    const ach = checkAchievements();
+    if (ach.length) { toast(ach[0]); sfx('win'); }
+  }
+  if (ui.rebirthConfirm > 0) ui.rebirthConfirm = Math.max(0, ui.rebirthConfirm - dt);
   if (ui.coinPulse > 0) ui.coinPulse = Math.max(0, ui.coinPulse - dt * 5);
   if (ui.press) { ui.press.age += dt; if (ui.press.age > 0.2) ui.press = null; }
   // moedas: sobem, e depois voam em direção ao contador
@@ -567,12 +642,18 @@ function drawBattle() {
     const p = bossIntroP(e);
     dropY = p < LAND_AT ? -1100 * (1 - Math.pow(p / LAND_AT, 2)) : 0;
   }
-  const enterX = e.boss ? 0 : (1 - easeOut(e.spawnAnim)) * 280;
+  let enterX = e.boss ? 0 : (1 - easeOut(e.spawnAnim)) * 280;
+  if (e.type === 'veloz') enterX += Math.sin(t * 7) * 50;           // não para quieto
+  if (e.type === 'tesouro') enterX += Math.sin(t * 4) * 130;
+  if (e.fled) enterX += battle.deadTimer * 1000;                    // sai correndo
+  const tcMap = { tesouro: ['#ffd24a', 0.32 + 0.14 * Math.sin(t * 8)], blindado: ['#8ab4ff', 0.3], veloz: ['#7aff9a', 0.18] };
+  const tc = tcMap[e.type];
+  const vanishA = e.phase && e.phase.type === 'vanish' ? 0.08 + 0.06 * Math.sin(t * 30) : 1;
   ctx.save();
   ctx.translate(shakeX, shakeY);
   drawMonsterSprite(e.sprite, e.x, e.y + dropY, (e.boss ? 860 : 660),
     { t, hurt: e.hurt, dead: e.dead, spawn: e.spawnAnim, kick: e.kick, kdir: e.kdir, rage: e.rageK,
-      hop: !e.boss, offX: enterX });
+      hop: !e.boss, offX: enterX, tc: tc && tc[0], ta: tc && tc[1], alpha: vanishA });
   ctx.restore();
 
   // PERSONAGENS
@@ -585,13 +666,14 @@ function drawBattle() {
   const allies = allyList().map((a, i) => ({ d: a.d, sp: a.sp, attacking: allyState(a.d.id).anim,
                                               cheer: (battle.cheerT - i * 0.07) / 0.9 }));
   const drawAlly = a => drawHeroSprite(a.d.sprite, a.sp.x, yh + a.sp.y, 236 * (1 + a.sp.y / 600),
-    { t, attack: a.attacking, dir: Math.sign(e.x - a.sp.x), cheer: a.cheer, droop: lost });
+    { t, attack: a.attacking, dir: Math.sign(e.x - a.sp.x), cheer: a.cheer, droop: lost,
+      tier: evoTier(G.heroes[a.d.id].level), aura: a.d.body, frozen: battle.freeze > 0 });
   allies.filter(a => a.sp.y < 0).forEach(drawAlly);
 
   // ---- principal
   const mh = mainHero();
   const swing = battle.playerSwing || 0;                       // 0..1, decai com o tempo
-  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost });
+  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
   // anel de destaque sob o principal
   ctx.save();
   ctx.globalAlpha = 0.5 + Math.sin(t * 3) * 0.15;
@@ -604,6 +686,14 @@ function drawBattle() {
   allies.filter(a => a.sp.y >= 0).forEach(drawAlly);
 
   drawShots();
+  if (e.phase && e.phase.type === 'shield') {                         // bolha de gelo do chefe
+    const hh = e.boss ? 860 : 660, cy2 = e.y - hh * 0.5;
+    ctx.fillStyle = 'rgba(140,225,255,0.22)';
+    ctx.beginPath(); ctx.ellipse(e.x, cy2, hh * 0.42, hh * 0.55, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,248,255,0.9)'; ctx.lineWidth = 6; ctx.stroke();
+    txt(String(Math.max(0, e.phase.need - e.phase.hits)), e.x, cy2 + 30, 110, '#e8fbff',
+        { align: 'center', weight: 900, stroke: '#0a3a55', strokeSize: 14 });
+  }
   drawParticles();
   drawCoins();
   ctx.restore();                                     // fim do zoom
@@ -613,6 +703,12 @@ function drawBattle() {
     ctx.fillRect(0, ARENA.y, W, ARENA.h);
   }
   drawPopups();
+  if (e.maxLife && !e.isDead) {                                       // barra de fuga
+    const k = clamp(e.life / e.maxLife, 0, 1);
+    ctx.fillStyle = 'rgba(10,5,20,0.7)'; roundRect(ctx, W / 2 - 130, ARENA.y + 16, 260, 20, 10); ctx.fill();
+    ctx.fillStyle = k > 0.4 ? '#ffd24a' : '#ff5a4a'; roundRect(ctx, W / 2 - 128, ARENA.y + 18, Math.max(4, 256 * k), 16, 8); ctx.fill();
+    txt('FUGINDO! TOQUE!', W / 2, ARENA.y + 62, 22, '#ffffff', { align: 'center', weight: 900, stroke: '#1a0a2a', strokeSize: 6 });
+  }
   drawBossIntroText(e);
   drawBanner();
 }

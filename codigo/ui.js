@@ -9,14 +9,17 @@ const ui = {
   toast: null,
   toastTimer: 0,
   scrollY: 0,
-  hoverBtn: -1
+  hoverBtn: -1,
+  tab: 'status',       // aba do painel MAIS: status | relics | missions | rebirth
+  rebirthConfirm: 0,
+  offline: null        // { secs, gold } enquanto o aviso de ganho offline está aberto
 };
 
 const BOTTOM_BTNS = [
   { id: 'map',      label: 'MAPA',      x: 0 },
   { id: 'heroes',   label: 'HERÓIS',    x: 1 },
   { id: 'upgrades', label: 'MELHORIAS', x: 2 },
-  { id: 'status',   label: 'STATUS',    x: 3 }
+  { id: 'status',   label: 'MAIS',      x: 3 }
 ];
 
 // ------------------------------------------------------------------ texto
@@ -71,7 +74,7 @@ function drawHUD() {
 
   // nome do chefe + nível
   if (e) {
-    const name = e.kind.name;
+    const name = e.label || e.kind.name;
     const nm = e.boss ? '★ ' + name : name;
     txt(nm, W / 2, 100, e.boss ? 24 : 21, e.boss ? '#ffb07a' : '#e8dcff',
       { align: 'center', weight: 900, stroke: '#0a0514', strokeSize: 5 });
@@ -281,7 +284,8 @@ function drawPanel() {
   ctx.strokeStyle = '#7a5aa8'; ctx.lineWidth = 4; ctx.stroke();
 
   const title = { heroes: 'HERÓIS', upgrades: 'MELHORIAS', status: 'STATUS', map: 'MAPA DOS MUNDOS' }[ui.panel];
-  txt(title, W / 2, py + 46, 32, '#e0d0ff', { align: 'center', weight: 900 });
+  if (ui.panel === 'status') drawTabs(px, py, pw);
+  else txt(title, W / 2, py + 46, 32, '#e0d0ff', { align: 'center', weight: 900 });
 
   if (ui.panel === 'heroes') drawHeroPanel(px, py, pw, ph);
   else if (ui.panel === 'map') drawMapPanel(px, py, pw, ph);
@@ -301,10 +305,10 @@ function drawHeroPanel(px, py, pw, ph) {
     ctx.strokeStyle = 'rgba(255,210,74,0.55)'; ctx.lineWidth = 2; ctx.stroke();
 
     ctx.save();
-    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0 });
+    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
     ctx.restore();
 
-    txt(mh.name, px + 118, y + 34, 24, '#ffe08a', { weight: 900 });
+    txt(mh.name + (evoTier(G.tapLevel) ? '  ' + '★'.repeat(evoTier(G.tapLevel)) : ''), px + 118, y + 34, 24, '#ffe08a', { weight: 900 });
     txt(`Nv ${G.tapLevel} · ${fmtDmg(clickDamage())} por clique · ${Math.round(critChance()*100)}% crit`,
         px + 118, y + 60, 15, '#ffe08a');
 
@@ -337,11 +341,11 @@ function drawHeroPanel(px, py, pw, ph) {
 
     // miniatura
     ctx.save();
-    drawHeroSprite(d.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0 });
+    drawHeroSprite(d.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(st.level), aura: d.body });
     ctx.restore();
 
     // nome + nível
-    txt(d.name, px + 118, y + 34, 24, '#fff', { weight: 900 });
+    txt(d.name + (st.unlocked && evoTier(st.level) ? '  ' + '★'.repeat(evoTier(st.level)) : ''), px + 118, y + 34, 24, '#fff', { weight: 900 });
     if (st.unlocked) {
       txt(`Nv ${st.level} · ${fmt(heroDps(d.id))} dps`, px + 118, y + 62, 17, '#a8e0b0');
     } else {
@@ -430,7 +434,25 @@ function drawUpgradesPanel(px, py, pw, ph) {
       px + 44, y + 26, 16, '#d8c8f0');
 }
 
+const TABS = [
+  { id: 'status', label: 'STATUS' }, { id: 'relics', label: 'RELÍQUIAS' },
+  { id: 'missions', label: 'MISSÕES' }, { id: 'rebirth', label: 'RENASCER' }
+];
+function drawTabs(px, py, pw) {
+  const tw = (pw - 24) / TABS.length;
+  TABS.forEach((t, i) => {
+    const x = px + 12 + i * tw, on = ui.tab === t.id;
+    ctx.fillStyle = on ? '#5a3f8a' : '#2a1c40';
+    roundRect(ctx, x + 3, py + 16, tw - 6, 54, 12); ctx.fill();
+    ctx.strokeStyle = on ? '#c8a8ff' : '#4a3868'; ctx.lineWidth = 2; ctx.stroke();
+    txt(t.label, x + tw / 2, py + 52, 19, on ? '#ffffff' : '#a898c0', { align: 'center', weight: 900 });
+  });
+}
+
 function drawStatusPanel(px, py, pw, ph) {
+  if (ui.tab === 'relics') return drawRelicsPanel(px, py, pw, ph);
+  if (ui.tab === 'missions') return drawMissionsPanel(px, py, pw, ph);
+  if (ui.tab === 'rebirth') return drawRebirthPanel(px, py, pw, ph);
   const unlocked = HERO_DEFS.filter(d => !d.isMain && G.heroes[d.id].unlocked).length;
   const total = HERO_DEFS.filter(d => !d.isMain).length;
   const rows = [
@@ -442,7 +464,8 @@ function drawStatusPanel(px, py, pw, ph) {
     ['Melhor fase', String(G.bestStage), '#b8a8d0'],
     ['Mundo mais longe', G.maxWorld + ' / ' + WORLDS.length, '#b8a8d0'],
     ['Inimigos derrotados', fmt(G.kills), '#b8a8d0'],
-    ['Melhor combo', '×' + G.bestCombo, '#b8a8d0']
+    ['Melhor combo', '×' + G.bestCombo, '#b8a8d0'],
+    ['Essência / renascimentos', G.essence + ' / ' + G.rebirths, '#ffb0e8']
   ];
   let y = py + 100;
   for (const [label, value, col] of rows) {
@@ -452,6 +475,122 @@ function drawStatusPanel(px, py, pw, ph) {
     txt(value, px + pw - 44, y + 44, 24, col, { align: 'right', weight: 900 });
     y += 80;
   }
+}
+
+function wrapText(str, x, y, maxW, size, color, lh) {
+  ctx.font = `700 ${size}px "Trebuchet MS", "DejaVu Sans", sans-serif`;   // mesma fonte do txt()
+  let line = '';
+  for (const w of str.split(' ')) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line) { txt(line, x, y, size, color); y += lh; line = w; }
+    else line = test;
+  }
+  if (line) txt(line, x, y, size, color);
+  return y + lh;
+}
+
+// ------------------------------------------------------------- relíquias
+function drawRelicsPanel(px, py, pw, ph) {
+  let y = py + 100;
+  y = wrapText('Os chefes e as conquistas dão relíquias. Cada nível melhora um bônus para sempre (mesmo depois de renascer).',
+               px + 36, y + 6, pw - 100, 16, '#b8a8d0', 22) + 10;
+  for (const r of RELICS) {
+    const lv = relicLv(r.id), bonus = r.unit === '%' ? Math.round(lv * r.per * 100) + '%' : Math.round(lv * r.per * 100) + ' pt';
+    ctx.fillStyle = 'rgba(50,36,80,0.5)';
+    roundRect(ctx, px + 20, y, pw - 40, 100, 14); ctx.fill();
+    ctx.fillStyle = lv ? r.color : '#3a2f50';
+    ctx.beginPath(); ctx.arc(px + 76, y + 50, 32, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 3; ctx.stroke();
+    txt(String(lv), px + 76, y + 62, 34, lv ? '#1a0a2a' : '#6a5a82', { align: 'center', weight: 900 });
+    txt(r.name, px + 130, y + 38, 22, lv ? '#fff' : '#8a7aa8', { weight: 900 });
+    txt(lv ? `+${bonus} ${r.desc}` : `${r.desc}: ainda sem nível`, px + 130, y + 70, 16, lv ? '#a8e0b0' : '#6a5a82');
+    y += 112;
+  }
+  txt(`Bônus de Essência: +${Math.round(ESSENCE_BONUS * G.essence * 100)}% de dano`, px + 36, y + 24, 18, '#ffb0e8', { weight: 800 });
+}
+
+// ------------------------------------------------------- missões / conquistas
+function drawMissionsPanel(px, py, pw, ph) {
+  dailyEnsure();
+  let y = py + 104;
+  txt('MISSÕES DO DIA', px + 36, y + 14, 22, '#e0d0ff', { weight: 900 });
+  txt('as 3 juntas dão uma relíquia', px + pw - 36, y + 14, 14, '#8a7aa8', { align: 'right' });
+  y += 30;
+  G.daily.ids.forEach((id, i) => {
+    const m = MISSION_POOL.find(x => x.id === id), done = G.daily.done[i];
+    const cur = Math.min(m.n, G.daily.prog[m.stat] || 0);
+    ctx.fillStyle = done ? 'rgba(40,90,60,0.55)' : 'rgba(50,36,80,0.5)';
+    roundRect(ctx, px + 20, y, pw - 40, 84, 12); ctx.fill();
+    txt(m.txt(m.n), px + 40, y + 32, 20, done ? '#b8f0c8' : '#fff', { weight: 800 });
+    txt(done ? 'FEITA' : `${cur} / ${m.n}`, px + pw - 40, y + 32, 18, done ? '#8aff9a' : '#d8c8f0', { align: 'right', weight: 800 });
+    ctx.fillStyle = '#2a1c40'; roundRect(ctx, px + 40, y + 48, pw - 80, 14, 7); ctx.fill();
+    ctx.fillStyle = done ? '#5adc7a' : '#ffb84a';
+    roundRect(ctx, px + 40, y + 48, Math.max(6, (pw - 80) * cur / m.n), 14, 7); ctx.fill();
+    y += 94;
+  });
+  txt('Recompensa de cada missão: ' + fmt(missionGold()) + ' de ouro', px + 36, y + 14, 15, '#a898c0');
+  y += 44;
+  const n = ACHIEVEMENTS.filter(a => G.ach[a.id]).length;
+  txt(`CONQUISTAS  ${n} / ${ACHIEVEMENTS.length}`, px + 36, y + 14, 22, '#e0d0ff', { weight: 900 });
+  txt('cada uma dá uma relíquia', px + pw - 36, y + 14, 14, '#8a7aa8', { align: 'right' });
+  y += 30;
+  for (const a of ACHIEVEMENTS) {
+    const ok = !!G.ach[a.id];
+    ctx.fillStyle = ok ? 'rgba(90,70,30,0.55)' : 'rgba(40,28,60,0.5)';
+    roundRect(ctx, px + 20, y, pw - 40, 40, 10); ctx.fill();
+    txt((ok ? '★ ' : '☆ ') + a.txt, px + 40, y + 27, 17, ok ? '#ffe08a' : '#8a7aa8', { weight: 700 });
+    y += 46;
+    if (y > py + ph - 30) break;
+  }
+}
+
+// ------------------------------------------------------------------ renascer
+const REBIRTH_BTN = { x: 90, y: 700, w: 0, h: 96 };
+function drawRebirthPanel(px, py, pw, ph) {
+  let y = py + 104;
+  txt(`ESSÊNCIA: ${G.essence}`, px + 36, y + 20, 30, '#ffb0e8', { weight: 900 });
+  txt(`bônus atual: +${Math.round(ESSENCE_BONUS * G.essence * 100)}% de dano (toque e aliados)`, px + 36, y + 52, 18, '#e8c8f0');
+  y += 84;
+  y = wrapText('Renascer volta você para a fase 1 sem ouro, melhorias e aliados, mas ganha Essência: cada uma dá +15% de dano para sempre. Relíquias, conquistas e missões ficam.',
+               px + 36, y + 10, pw - 100, 18, '#d8c8f0', 26) + 10;
+  y = wrapText('Você ganha Essência pelos mundos completos nesta rodada, depois do 3º mundo (fase 31 em diante).',
+               px + 36, y + 10, pw - 100, 17, '#a898c0', 24) + 16;
+  const gain = essenceGain();
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 120, 14); ctx.fill();
+  txt(`Melhor fase desta rodada: ${G.runBest}`, px + 44, y + 40, 20, '#fff', { weight: 800 });
+  txt(gain > 0 ? `Renascer agora: +${gain} Essência (+${Math.round(gain * ESSENCE_BONUS * 100)}% de dano)`
+              : 'Ainda não dá: chegue à fase 31', px + 44, y + 80, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
+  y += 150;
+  const bx = px + 60, bw = pw - 120, by = y, bh = 96;
+  REBIRTH_BTN.x = bx; REBIRTH_BTN.y = by; REBIRTH_BTN.w = bw; REBIRTH_BTN.h = bh;
+  const ok = gain > 0, conf = ui.rebirthConfirm > 0;
+  ctx.fillStyle = !ok ? '#2a1f38' : (conf ? '#a02a2a' : '#6a2a8a');
+  roundRect(ctx, bx, by, bw, bh, 16); ctx.fill();
+  ctx.strokeStyle = !ok ? '#4a3a5a' : (conf ? '#ff8a8a' : '#d8a0ff'); ctx.lineWidth = 3; ctx.stroke();
+  txt(!ok ? 'RENASCER (bloqueado)' : (conf ? 'TOQUE DE NOVO PARA CONFIRMAR' : 'RENASCER'),
+      bx + bw / 2, by + 58, conf ? 26 : 32, ok ? '#fff' : '#7a6a8a', { align: 'center', weight: 900 });
+}
+
+// -------------------------------------------------- aviso de ganho offline
+function drawOfflineModal() {
+  const o = ui.offline; if (!o) return;
+  ctx.fillStyle = 'rgba(6,3,12,0.82)'; ctx.fillRect(0, 0, W, H);
+  const bx = 70, bw = W - 140, by = 480, bh = 520;
+  const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#2c1a46'); g.addColorStop(1, '#170d26');
+  ctx.fillStyle = g; roundRect(ctx, bx, by, bw, bh, 26); ctx.fill();
+  ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 5; ctx.stroke();
+  txt('BEM-VINDO DE VOLTA!', W / 2, by + 80, 44, '#ffe08a', { align: 'center', weight: 900, stroke: '#2a1500', strokeSize: 8 });
+  const h = Math.floor(o.secs / 3600), m = Math.floor((o.secs % 3600) / 60);
+  txt('Você ficou fora por ' + (h ? h + 'h ' : '') + m + 'min', W / 2, by + 140, 26, '#d8c8f0', { align: 'center', weight: 700 });
+  txt('Seus aliados farmaram:', W / 2, by + 200, 26, '#d8c8f0', { align: 'center', weight: 700 });
+  drawCoin(W / 2 - 150, by + 290, 30);
+  txt(fmt(o.gold), W / 2 - 100, by + 310, 66, '#ffd24a', { weight: 900, stroke: '#3a2500', strokeSize: 10 });
+  txt('(até ' + OFFLINE.maxHours + 'h, a ' + Math.round(OFFLINE.eff * 100) + '% do ritmo normal)', W / 2, by + 370, 18, '#8a7aa8', { align: 'center' });
+  const pulse = 0.6 + 0.4 * Math.sin(battle.t * 5);
+  ctx.globalAlpha = 0.6 + 0.4 * pulse;
+  ctx.fillStyle = '#2f8a4a'; roundRect(ctx, bx + 80, by + 410, bw - 160, 72, 16); ctx.fill();
+  ctx.globalAlpha = 1;
+  txt('COLETAR', W / 2, by + 459, 38, '#fff', { align: 'center', weight: 900, stroke: '#0a2a14', strokeSize: 7 });
 }
 
 // --------------------------------------------------------------- input
@@ -466,6 +605,19 @@ function panelHitTest(mx, my) {
   if (!ui.panel) return null;
   const px = 30, pw = W - 60, py = ARENA.y + 40, ph = ARENA.h - 120;
   if (mx < px || mx > px + pw || my < py || my > py + ph) return null;
+
+  if (ui.panel === 'status') {
+    if (my >= py + 16 && my <= py + 70) {
+      const tw = (pw - 24) / TABS.length;
+      const i = Math.floor((mx - px - 12) / tw);
+      if (i >= 0 && i < TABS.length) return { type: 'tab', id: TABS[i].id };
+    }
+    if (ui.tab === 'rebirth') {
+      const b = REBIRTH_BTN;
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return { type: 'rebirth' };
+    }
+    return { type: 'none' };      // tocar dentro do painel não fecha nem bate
+  }
 
   if (ui.panel === 'heroes') {
     let y = py + 90; const rowH = 104;

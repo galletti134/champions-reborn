@@ -25,7 +25,23 @@ function tryBuyHero(id) {
   if (G.gold < cost) { toast('FALTAM ' + fmt(cost - G.gold) + ' DE OURO'); sfx('fail'); return; }
   G.gold -= cost; sfx('buy');
   if (!st.unlocked) { st.unlocked = true; st.level = 1; toast(d.name + ' ENTROU NO TIME!'); }
-  else { st.level++; toast(d.name + ' Nv ' + st.level); }
+  else { st.level++; toast(evoTier(st.level) > evoTier(st.level - 1) ? d.name + ' EVOLUIU! ' + '★'.repeat(evoTier(st.level)) : d.name + ' Nv ' + st.level); if (evoTier(st.level) > evoTier(st.level - 1)) { sfx('world'); battle.zoom = 0.8; } }
+  saveGame();
+}
+
+function tryRebirth() {
+  if (essenceGain() < 1) { toast('CHEGUE À FASE 31 PRIMEIRO'); sfx('fail'); return; }
+  if (!(ui.rebirthConfirm > 0)) { ui.rebirthConfirm = 4; sfx('click'); return; }   // 1º toque: pede confirmação
+  const gain = essenceGain();
+  doRebirth();
+  ui.rebirthConfirm = 0; ui.panel = null;
+  battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
+  for (const k in allyStates) delete allyStates[k];
+  battle.slide = null; battle.freeze = 0;
+  spawnEnemy(false);
+  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA', color: '#ffb0e8', age: 0, life: 2.2 };
+  battle.zoom = 1; battle.flash = 0.6; sfx('world'); vib([60, 40, 120]);
+  { const a = checkAchievements(); if (a.length) toast(a[0]); }
   saveGame();
 }
 
@@ -34,7 +50,8 @@ function tryUpgrade(id) {
     const c = tapCost();
     if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
     G.gold -= c; G.tapLevel++; sfx('buy');
-    toast('TOQUE Nv ' + G.tapLevel);
+    toast(evoTier(G.tapLevel) > evoTier(G.tapLevel - 1) ? 'KAEL EVOLUIU! ' + '★'.repeat(evoTier(G.tapLevel)) : 'TOQUE Nv ' + G.tapLevel);
+    if (evoTier(G.tapLevel) > evoTier(G.tapLevel - 1)) { sfx('world'); battle.zoom = 0.8; }
   } else if (id === 'crit') {
     const c = critCost();
     if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
@@ -55,6 +72,9 @@ function canvasToGame(clientX, clientY) {
 }
 
 function handleTap(gx, gy) {
+  // aviso de ganho offline: qualquer toque coleta
+  if (ui.offline) { G.gold += ui.offline.gold; ui.offline = null; sfx('win'); saveGame(); return; }
+
   // botão de som (canto do HUD)
   if (Math.hypot(gx - MUTE_BTN.x, gy - MUTE_BTN.y) <= MUTE_BTN.r + 12) { sndToggle(); return; }
 
@@ -73,6 +93,8 @@ function handleTap(gx, gy) {
     if (hit) {
       if (hit.type === 'hero') tryBuyHero(hit.id);
       else if (hit.type === 'upgrade') tryUpgrade(hit.id);
+      else if (hit.type === 'tab') { ui.tab = hit.id; ui.rebirthConfirm = 0; sfx('click'); }
+      else if (hit.type === 'rebirth') tryRebirth();
       return;
     }
     // tocar fora fecha
@@ -92,7 +114,7 @@ function handleTap(gx, gy) {
   const e = battle.enemy;
   if (!e || e.isDead || battle.state !== 'fighting' || e.intro > 0) return;
   const isCrit = Math.random() < critChance();
-  const dmg = clickDamage() * (isCrit ? BAL.critMult : 1);
+  const dmg = clickDamage() * (isCrit ? BAL.critMult : 1) * (battle.freeze > 0 ? 2 : 1);   // congelado: toque x2
   battle.playerSwing = 1;                    // o principal golpeia
   hitEnemy(dmg, 'tap', isCrit);
   // marca visual no ponto tocado
@@ -163,6 +185,7 @@ function frame(now) {
     drawPanel();
     drawBottomBar();
     drawToast(dt);
+    drawOfflineModal();
 
     if (battle.state === 'bossLost') drawBossLost();
   } catch (e) {
@@ -196,10 +219,20 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveGame();
 });
 
+// ganho offline: calcula o ouro do tempo em que o jogo ficou fechado
+function checkOffline() {
+  dailyEnsure();
+  if (!G.lastSeen) return;
+  const secs = (Date.now() - G.lastSeen) / 1000;
+  const gold = offlineGold(secs);
+  if (gold > 0) ui.offline = { secs: Math.min(secs, OFFLINE.maxHours * 3600), gold };
+}
+
 // ------------------------------------------------------------- boot
 function boot() {
   resize();
   loadGame();
+  checkOffline();
   loadAssets(() => { spawnEnemy(); });
   requestAnimationFrame(frame);
 }

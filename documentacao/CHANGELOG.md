@@ -1,5 +1,27 @@
 # Histórico de versões
 
+## 1.4 — progressão e variedade
+
+Novo:
+- **Ganho offline:** ao voltar depois de 2 min ou mais, os aliados "farmaram" ouro (até 6 h, a 30% do
+  ritmo normal, na fase em que você parou). Toque para coletar.
+- **Renascer (prestígio):** depois de completar 3 mundos na rodada (fase 31+) dá Essência. Cada
+  Essência = +15% de dano para sempre. Volta à fase 1 sem ouro, melhorias e aliados. Relíquias,
+  conquistas e melhor fase ficam. Pede confirmação (2 toques).
+- **Relíquias:** 5 tipos (toque, aliados, crítico, ouro, tesouro). Cada chefe derrotado dá uma;
+  conquistas e missões também. Cada nível soma um bônus fixo.
+- **Missões do dia:** 3 por dia (muda à meia-noite), ouro por missão e uma relíquia se cumprir as 3.
+  **12 conquistas** permanentes, cada uma dá uma relíquia.
+- **Evolução dos heróis:** níveis 10 / 25 / 50 ganham aura (★, ★★, ★★★). Só visual.
+- **Tipos de monstro:** veloz (metade do HP, foge em 5 s), blindado (dobro do HP, mais ouro) e
+  tesouro (foge em 6 s, 8x o ouro, não avança a fase). O ouro acompanha o HP.
+- **Mecânicas dos chefes (mundo 2+), a 60% de vida:** sumiço (1,6 s), escudo (quebre com 8 toques)
+  e congelamento (aliados param 3 s, seus toques valem x2). Todas pausam o tempo de 20 s.
+- O botão STATUS virou **MAIS**, com abas: Status, Relíquias, Missões e Renascer.
+
+Balanceamento: sem relíquias nem Essência todos os bônus valem 1 e a simulação (`sim3.js`) é igual
+(chefes entre 89% e 98% dos 20 s). Save antigo continua válido (campos novos entram com valor padrão).
+
 ## 1.3.1 — toque em qualquer lugar
 
 - Tocar em qualquer lugar livre da tela agora bate no inimigo (antes só valia tocar nele).

@@ -28,6 +28,13 @@ const BAL = {
 };
 ```
 
+## Bônus da v1.4 (relíquias, Essência, offline)
+
+Ficam por cima da economia base (`RELICS`, `ESSENCE_BONUS`, `OFFLINE` no fim de `core.js`).
+Multiplicam dano do toque, DPS dos aliados, ouro ganho e chance de crítico, mas NÃO os custos.
+Monstros: veloz HP x0,5 / ouro x0,5; blindado HP x2 / ouro x2,4; tesouro HP x0,7 / ouro x8.
+Mecânicas de chefe pausam o tempo, então não mudam a folga dos 20 s.
+
 ## Golpes dos aliados (v1.2)
 
 Cada aliado ataca em intervalos fixos (`ALLY_ATTACK` em `battle.js`) com dano = DPS x intervalo. A média é a mesma de antes; só o ritmo muda. Projéteis em voo no fim dos 20 s do chefe ainda contam.

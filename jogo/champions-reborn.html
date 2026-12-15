@@ -166,7 +166,14 @@ const G = {
   tapLevel: 1, critLevel: 0,
   heroes: {},
   kills: 0, bestCombo: 0,
-  sound: false, shake: true
+  sound: false, shake: true,
+  // ---- v1.4 (saves antigos não têm estes campos: ficam com o valor padrão)
+  taps: 0, crits: 0, bosses: 0, treasures: 0,
+  relics: {},              // id -> nível da relíquia
+  essence: 0, rebirths: 0, runBest: 1,
+  daily: null,             // missões do dia
+  ach: {},                 // conquistas já ganhas
+  lastSeen: 0              // para o ganho offline
 };
 HERO_DEFS.forEach(d => G.heroes[d.id] = { unlocked: false, level: 0 });
 
@@ -230,7 +237,7 @@ function heroBaseCost(id) {
 }
 function heroDps(id) {
   const d = HERO_DEFS.find(x => x.id === id), lv = G.heroes[id].level;
-  return lv <= 0 ? 0 : heroBaseDps(id) * Math.pow(d.dpsMul, lv - 1);
+  return lv <= 0 ? 0 : heroBaseDps(id) * Math.pow(d.dpsMul, lv - 1) * allyMul();
 }
 function heroCost(id) {
   const d = HERO_DEFS.find(x => x.id === id), lv = G.heroes[id].level;
@@ -247,7 +254,7 @@ function totalDps() {
 function mainHero() { return HERO_DEFS.find(d => d.isMain); }
 // ---------------- crítico
 function critChance() {
-  return Math.min(BAL.critMax, BAL.critChanceBase + G.critLevel * BAL.critPerLevel);
+  return Math.min(BAL.critMax, BAL.critChanceBase + G.critLevel * BAL.critPerLevel + relicLv('critico') * 0.02);
 }
 function critCost() {
   return Math.ceil(BAL.critCostBase * Math.pow(BAL.critCostMul, G.critLevel));
@@ -260,13 +267,14 @@ function clickDamageAvg() {
 
 // dano do clique do jogador — SEM arredondar (a casa decimal importa nos
 // primeiros níveis, senão comprar 3 níveis não muda nada na tela)
-function clickDamage() { return Math.round(tapDmg()); }
+function clickDamage() { return Math.round(tapDmg() * tapMul()); }
 function worldOf(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) % WORLDS.length; }
 function worldNumber(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) + 1; }
 function stageInWorld(stage) { return ((stage - 1) % STAGES_PER_WORLD) + 1; }
 
 // --------------------------------------------------------------------- save
 function saveGame() {
+  G.lastSeen = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) {}
 }
 function loadGame() {
@@ -278,8 +286,133 @@ function loadGame() {
 
     for (const d of HERO_DEFS)
       if (!G.heroes[d.id]) G.heroes[d.id] = { unlocked: false, level: 0 };
+    if (!G.relics || typeof G.relics !== 'object') G.relics = {};
+    if (!G.ach || typeof G.ach !== 'object') G.ach = {};
+    if (!(G.runBest >= 1)) G.runBest = G.bestStage || 1;
 
   } catch (e) {}
+}
+
+// ============================================================ v1.4: relíquias etc.
+// Tudo aqui é BÔNUS POR CIMA da economia base: sem relíquias nem essência todos os
+// multiplicadores valem 1 e as fórmulas acima ficam exatamente como antes.
+const RELICS = [
+  { id: 'toque',   name: 'LUVA DO TITÃ',     desc: 'dano do toque',            per: 0.10, unit: '%', color: '#ffd24a' },
+  { id: 'aliados', name: 'ESTANDARTE REAL',  desc: 'DPS dos aliados',          per: 0.10, unit: '%', color: '#7ad0ff' },
+  { id: 'critico', name: 'OLHO DO FALCÃO',   desc: 'chance de crítico (pontos)', per: 0.02, unit: 'pt', color: '#ff7a7a' },
+  { id: 'ouro',    name: 'COFRE DO DRAGÃO',  desc: 'ouro ganho',               per: 0.10, unit: '%', color: '#ffb84a' },
+  { id: 'tesouro', name: 'BÚSSOLA DOURADA',  desc: 'chance de monstro de tesouro', per: 0.25, unit: '%', color: '#9aff9a' }
+];
+const relicLv = id => (G.relics && G.relics[id]) || 0;
+function relicMul(id) {
+  const r = RELICS.find(x => x.id === id);
+  return 1 + (r ? r.per : 0) * relicLv(id);
+}
+const ESSENCE_BONUS = 0.15;                       // +15% de dano por essência
+const essenceMul = () => 1 + ESSENCE_BONUS * G.essence;
+const tapMul  = () => relicMul('toque')   * essenceMul();
+const allyMul = () => relicMul('aliados') * essenceMul();
+const goldMul = () => relicMul('ouro');
+function giveRelic(id) {
+  const r = id ? RELICS.find(x => x.id === id) : pick(RELICS);
+  G.relics[r.id] = relicLv(r.id) + 1;
+  return r;
+}
+
+// ---- renascer (prestígio): precisa ter terminado pelo menos 3 mundos nesta rodada
+function essenceGain() {
+  const worldsDone = Math.floor((G.runBest - 1) / STAGES_PER_WORLD);
+  return Math.max(0, worldsDone - 2);
+}
+function doRebirth() {
+  const gain = essenceGain();
+  if (gain < 1) return false;
+  G.essence += gain; G.rebirths++;
+  G.gold = 0; G.stage = 1; G.worldIndex = 0; G.runBest = 1;
+  G.tapLevel = 1; G.critLevel = 0;
+  HERO_DEFS.forEach(d => G.heroes[d.id] = { unlocked: false, level: 0 });
+  G.heroes.kael.unlocked = true; G.heroes.kael.level = 1;
+  return true;
+}
+
+// ---- evolução visual dos heróis (só aparência)
+const evoTier = lv => lv >= 50 ? 3 : (lv >= 25 ? 2 : (lv >= 10 ? 1 : 0));
+
+// ---- ganho offline: parte do ouro que os aliados ganhariam farmando a fase atual
+const OFFLINE = { maxHours: 6, minSecs: 120, eff: 0.3, maxKps: 0.8 };
+function offlineGold(secs) {
+  secs = Math.min(secs, OFFLINE.maxHours * 3600);
+  const dps = totalDps();
+  if (!(dps > 0) || secs < OFFLINE.minSecs) return 0;
+  const hp = enemyHp(G.stage);
+  const kps = Math.min(dps / hp, OFFLINE.maxKps);
+  return Math.floor(secs * kps * killGold(hp, G.stage) * OFFLINE.eff * goldMul());
+}
+
+// ---- missões do dia e conquistas
+const MISSION_POOL = [
+  { id: 'kills',    n: 50,  stat: 'kills',     txt: n => 'Derrote ' + n + ' monstros' },
+  { id: 'taps',     n: 200, stat: 'taps',      txt: n => 'Dê ' + n + ' toques' },
+  { id: 'crits',    n: 25,  stat: 'crits',     txt: n => 'Acerte ' + n + ' críticos' },
+  { id: 'boss',     n: 1,   stat: 'bosses',    txt: n => 'Derrote ' + n + ' chefe' },
+  { id: 'treasure', n: 1,   stat: 'treasures', txt: n => 'Pegue ' + n + ' monstro de tesouro' },
+  { id: 'combo',    n: 30,  stat: 'combo',     txt: n => 'Faça um combo de ' + n, max: true }
+];
+const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+function dailyEnsure() {
+  const k = todayKey();
+  if (G.daily && G.daily.date === k) return;
+  let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const pool = MISSION_POOL.map(m => m.id), ids = [];
+  while (ids.length < 3) { h = (h * 1103515245 + 12345) >>> 0; const id = pool.splice(h % pool.length, 1)[0]; ids.push(id); }
+  G.daily = { date: k, ids, prog: {}, done: [false, false, false], bonus: false };
+}
+const missionGold = () => Math.max(50, killGold(1, G.stage) * 40);
+// registra progresso; devolve textos de recompensa para avisar o jogador
+function track(stat, n, isMax) {
+  dailyEnsure();
+  const pr = G.daily.prog;
+  pr[stat] = isMax ? Math.max(pr[stat] || 0, n) : (pr[stat] || 0) + (n === undefined ? 1 : n);
+  const msgs = [];
+  G.daily.ids.forEach((id, i) => {
+    const m = MISSION_POOL.find(x => x.id === id);
+    if (!G.daily.done[i] && m.stat === stat && (pr[stat] || 0) >= m.n) {
+      G.daily.done[i] = true;
+      const g = missionGold(); G.gold += g;
+      msgs.push('MISSÃO CUMPRIDA! +' + fmt(g) + ' ouro');
+    }
+  });
+  if (!G.daily.bonus && G.daily.done.every(Boolean)) {
+    G.daily.bonus = true;
+    const r = giveRelic();
+    msgs.push('TODAS AS MISSÕES! ' + r.name + ' Nv ' + relicLv(r.id));
+  }
+  return msgs;
+}
+const ACHIEVEMENTS = [
+  { id: 'k100',  txt: 'Derrote 100 monstros',   ok: () => G.kills >= 100 },
+  { id: 'k1000', txt: 'Derrote 1.000 monstros', ok: () => G.kills >= 1000 },
+  { id: 'k5000', txt: 'Derrote 5.000 monstros', ok: () => G.kills >= 5000 },
+  { id: 'w2',    txt: 'Chegue ao mundo 2',      ok: () => G.bestStage >= 11 },
+  { id: 'w4',    txt: 'Chegue ao mundo 4',      ok: () => G.bestStage >= 31 },
+  { id: 'w7',    txt: 'Chegue ao mundo 7',      ok: () => G.bestStage >= 61 },
+  { id: 'b5',    txt: 'Derrote 5 chefes',       ok: () => G.bosses >= 5 },
+  { id: 'c50',   txt: 'Combo de 50',            ok: () => G.bestCombo >= 50 },
+  { id: 'c100',  txt: 'Combo de 100',           ok: () => G.bestCombo >= 100 },
+  { id: 't10',   txt: 'Pegue 10 tesouros',      ok: () => G.treasures >= 10 },
+  { id: 'rb1',   txt: 'Renasça uma vez',        ok: () => G.rebirths >= 1 },
+  { id: 'team',  txt: 'Recrute os 8 aliados',   ok: () => HERO_DEFS.filter(d => !d.isMain && G.heroes[d.id].unlocked).length >= 8 }
+];
+function checkAchievements() {
+  const out = [];
+  for (const a of ACHIEVEMENTS) {
+    if (!G.ach[a.id] && a.ok()) {
+      G.ach[a.id] = true;
+      const r = giveRelic();
+      out.push('CONQUISTA: ' + a.txt + '  +' + r.name);
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ monstros
@@ -493,7 +626,8 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   ctx.translate(cx + (opt.offX || 0), cy + breathe);
   ctx.rotate(sway);
   ctx.scale(1, sq);
-  ctx.globalAlpha = 1 - dead * 0.9;
+  const baseA = opt.alpha === undefined ? 1 : opt.alpha;
+  ctx.globalAlpha = (1 - dead * 0.9) * baseA;
 
   // sombra
   if (dead === 0) {
@@ -511,7 +645,8 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   const tint = hurt > 0 ? hurt / 0.14 * 0.55 : 0;
   const deadTint = dead > 0 ? Math.max(0, 0.9 - dead * 1.6) : 0;
   const white = Math.max(tint, deadTint, kick * 0.18);
-  if (white > 0 || rage > 0) {
+  const tcA = opt.tc ? (opt.ta || 0) : 0;
+  if (white > 0 || rage > 0 || tcA > 0) {
     // pinta em um canvas à parte: o "source-atop" no canvas principal coloriria o cenário (um retângulo)
     const cw = Math.ceil(w), ch = Math.ceil(h);
     if (!drawMonsterSprite.cv) drawMonsterSprite.cv = document.createElement('canvas');
@@ -522,6 +657,10 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
     if (rage > 0) {
       c2.globalAlpha = rage * (0.2 + 0.14 * Math.sin(t * 11));
       c2.fillStyle = '#ff2a10'; c2.fillRect(0, 0, cw, ch);
+    }
+    if (tcA > 0) {
+      c2.globalAlpha = tcA;
+      c2.fillStyle = opt.tc; c2.fillRect(0, 0, cw, ch);
     }
     if (white > 0) {
       c2.globalAlpha = white;
@@ -560,11 +699,38 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   ctx.fill();
   ctx.globalAlpha = 1;
 
+  // aura de evolução (níveis 10 / 25 / 50): brilho atrás, pulsando e com faíscas
+  const tier = opt.tier || 0;
+  if (tier > 0) {
+    const ac = opt.aura || '#ffd24a';
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const pu = 0.75 + 0.25 * Math.sin(t * (2 + tier) + ph);
+    const R = h * (0.42 + tier * 0.08) * (1 + (tier > 1 ? 0.06 * pu : 0));
+    const gx = ctx.createRadialGradient(cx, footY - h * 0.5, R * 0.1, cx, footY - h * 0.5, R);
+    gx.addColorStop(0, ac + (tier === 1 ? '55' : '77')); gx.addColorStop(1, ac + '00');
+    ctx.fillStyle = gx;
+    ctx.beginPath(); ctx.arc(cx, footY - h * 0.5, R, 0, 7); ctx.fill();
+    if (tier >= 3) {
+      ctx.fillStyle = ac;
+      for (let i = 0; i < 4; i++) {
+        const a = t * 1.6 + i * Math.PI / 2;
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * h * 0.34, footY - h * 0.5 + Math.sin(a) * h * 0.5, 4, 0, 7); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
   ctx.save();
   ctx.translate(cx + dir * pulse * 26, footY - hop - pulse * 6);   // dá um passo à frente
   ctx.rotate(dir * pulse * 0.07 + (droop ? 0.05 * Math.sin(ph) : 0));
   ctx.scale(1 + pulse * 0.05 - breathe * 0.4 - droop * 0.02, 1 - pulse * 0.04 + breathe - droop * 0.06);
   ctx.drawImage(im, -w / 2, -h, w, h);
+  if (opt.frozen) {
+    ctx.fillStyle = 'rgba(150,225,255,0.38)';
+    roundRect(ctx, -w * 0.3, -h * 0.98, w * 0.6, h * 0.98, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(230,250,255,0.85)'; ctx.lineWidth = 3; ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -698,6 +864,7 @@ function launchAllyShot(a, cfg, e) {
 }
 
 function fireAllies(dt, e) {
+  if (battle.freeze > 0 || e.invul) return;           // aliados congelados / alvo sumido
   for (const a of allyList()) {
     const cfg = ALLY_ATTACK[a.d.id] || ALLY_ATTACK_DEFAULT;
     const st = allyState(a.d.id);
@@ -720,7 +887,7 @@ function resolveShot(s) {
                    age: 0, life: s.kind === 'slash' ? 0.26 : 0.22, rot: rand(-0.9, 0.9) });
   spawnParticles(s.to.x, s.to.y, s.color, 6, { min: 100, max: 300, life: 0.35, r: 4 });
   sfx('hit');
-  if (e && s.e === e && !e.isDead && battle.state === 'fighting') hitEnemy(s.dmg, 'ally', false, { color: s.color });
+  if (e && s.e === e && !e.isDead && battle.state === 'fighting') hitEnemy(s.dmg, 'ally', false, { color: s.color, inflight: true });
 }
 
 function updateShots(dt) {
@@ -812,8 +979,22 @@ function spawnEnemy(farm) {
   const st = G.stage;
   const boss = isBossSt(st) && !farm;
   const m = boss ? monsterFor(st) : monsterFor(1 + Math.floor(Math.random() * Math.max(1, st)));
-  const hp = boss ? bossHp(st) : enemyHp(st);
+  // tipos de monstro comum (só a aparência e o HP mudam; ouro acompanha o HP, então
+  // a média continua a mesma). O tesouro dá muito ouro mas foge e NÃO avança a fase.
+  let type = 'normal', hpMul = 1, gMul = 1, label = null, life;
+  if (!boss && st >= 2) {
+    const tc = 0.04 * relicMul('tesouro'), r = Math.random();
+    if (r < tc && !battle.lastTreasure) { type = 'tesouro'; hpMul = 0.7; gMul = 8; label = 'MONSTRO DO TESOURO'; life = 6; }
+    else if (r < tc + 0.14) { type = 'veloz'; hpMul = 0.5; gMul = 0.5; label = 'VELOZ · ' + m.name; life = 5; }
+    else if (r < tc + 0.28) { type = 'blindado'; hpMul = 2; gMul = 2.4; label = 'BLINDADO · ' + m.name; }
+  }
+  battle.lastTreasure = type === 'tesouro';
+  const hp = (boss ? bossHp(st) : enemyHp(st)) * hpMul;
+  // mecânica especial do chefe (a partir do mundo 2); sempre PAUSA o tempo, então não pesa no balanceamento
+  const wn = worldNumber(st);
+  const mech = boss && wn >= 2 ? ['vanish', 'freeze', 'shield'][(wn - 2) % 3] : null;
   battle.enemy = {
+    type, goldMul: gMul, label, life, maxLife: life, mech, mechDone: false, invul: false, phase: null, fled: false,
     kind: m,
     sprite: m.sprite,
     boss,
@@ -854,6 +1035,14 @@ function tryBoss() {
 function hitEnemy(amount, src, isCrit, opt) {
   const e = battle.enemy;
   if (!e || e.isDead) return;
+  if (e.invul && !(opt && opt.inflight)) {            // sumido ou com escudo
+    if (e.phase && e.phase.type === 'shield' && src === 'tap') {
+      e.phase.hits++; sfx('hit'); battle.shake = Math.min(1, battle.shake + 0.2);
+      spawnParticles(e.x + rand(-120, 120), e.y - rand(150, 550), '#9ae8ff', 6, { min: 100, max: 300, life: 0.4, r: 4 });
+      if (e.phase.hits >= e.phase.need) endPhase(e);
+    }
+    return;
+  }
   // NÃO arredondar: nos primeiros níveis o dano é 1,07 / 1,14 / 1,22...
   // arredondar aqui fazia 3 níveis comprados continuarem mostrando "2".
   const dmg = amount;
@@ -862,6 +1051,9 @@ function hitEnemy(amount, src, isCrit, opt) {
   e.kick = Math.max(e.kick || 0, src === 'tap' ? (isCrit ? 1 : 0.7) : 0.3);   // tremida do monstro
   e.kdir = -(e.kdir || 1);
   if (src === 'tap') {
+    G.taps++; if (isCrit) G.crits++;
+    const ms = track('taps', 1).concat(isCrit ? track('crits', 1) : []);
+    if (ms.length) { toast(ms[0]); sfx('win'); }
     sfx(isCrit ? 'crit' : 'tap');
     if (isCrit) {
       battle.zoom = 1; vib(15);
@@ -895,6 +1087,7 @@ function hitEnemy(amount, src, isCrit, opt) {
                            life: 1.3, age: 0, color: '#ffe066', size: 64, crit: true });
     }
     if (battle.combo > G.bestCombo) G.bestCombo = battle.combo;
+    { const ms = track('combo', battle.combo, true); if (ms.length) { toast(ms[0]); sfx('win'); } }
   }
 
   if (e.boss && !e.raged && e.hp > 0 && e.hp / e.maxHp < 0.3) {   // FÚRIA: só visual
@@ -912,9 +1105,14 @@ function hitEnemy(amount, src, isCrit, opt) {
 
 function onEnemyDead() {
   const e = battle.enemy;
-  const gold = killGold(e.maxHp, G.stage) * (e.boss ? 6 : 1);
+  const gold = killGold(e.maxHp, G.stage) * (e.boss ? 6 : 1) * (e.goldMul || 1) * goldMul();
   G.gold += gold;
   G.kills++;
+  const msgs = track('kills', 1);
+  let relic = null;
+  if (e.boss) { G.bosses++; msgs.push(...track('bosses', 1)); relic = giveRelic(); }
+  if (e.type === 'tesouro') { G.treasures++; msgs.push(...track('treasures', 1)); }
+  if (msgs.length) toast(msgs[0]);
   battle.popups.push({
     x: e.x, y: e.y - 60, vy: -90, text: '+' + fmt(gold) + ' ◈',
     life: 1.4, age: 0, color: '#ffd24a', size: 46, crit: false
@@ -926,7 +1124,7 @@ function onEnemyDead() {
   // clarão + onda + moedas voando até o contador de ouro
   battle.flash = e.boss ? 0.55 : 0.22;
   battle.fx.push({ kind: 'burst', x: e.x, y: e.y - (e.boss ? 430 : 330), color: '#ffffff', age: 0, life: 0.5, size: e.boss ? 420 : 230 });
-  const n = e.boss ? 18 : 6;
+  const n = e.boss ? 18 : (e.type === 'tesouro' ? 22 : 6);
   for (let i = 0; i < n; i++) {
     battle.coins.push({ x: e.x + rand(-50, 50), y: e.y - (e.boss ? 430 : 330) + rand(-60, 60),
                         vx: rand(-420, 420), vy: -rand(500, 1000), age: 0, fly: rand(0.35, 0.6), phase: 0, sp: 0, spin: rand(0, 6) });
@@ -934,11 +1132,38 @@ function onEnemyDead() {
   if (e.boss) {
     sfx('bossDie'); vib([80, 40, 160]);
     battle.zoom = 1; battle.cheerT = 0;
-    battle.banner = { title: 'CHEFE DERROTADO!', sub: 'FASE CONCLUÍDA', color: '#ffd24a', age: 0, life: 1.7 };
+    battle.banner = { title: 'CHEFE DERROTADO!', sub: 'RELÍQUIA: ' + relic.name + ' Nv ' + relicLv(relic.id), color: '#ffd24a', age: 0, life: 1.7 };
     battle.timers.push({ t: 0.7, fn: () => sfx('win') });
+  } else if (e.type === 'tesouro') {
+    sfx('win');
+    battle.popups.push({ x: e.x, y: e.y - 560, vy: -70, text: 'TESOURO!', life: 1.3, age: 0, color: '#ffd24a', size: 70, crit: true });
   } else {
     sfx('kill');
   }
+}
+
+// monstro veloz / de tesouro fugiu: sem ouro (o veloz avança a fase, o tesouro não)
+function onEnemyFled() {
+  const e = battle.enemy;
+  e.isDead = true; e.fled = true;
+  battle.deadTimer = 0; battle.state = 'dead';
+  battle.popups.push({ x: e.x, y: e.y - 400, vy: -60, text: 'FUGIU!', life: 1.0, age: 0, color: '#b0b0c0', size: 56, crit: false });
+  sfx('fail');
+}
+
+// ---- mecânicas dos chefes (mundo 2+): todas PAUSAM o tempo de 20 s
+function startMech(e) {
+  e.mechDone = true;
+  const say = (t, c) => battle.popups.push({ x: e.x, y: e.y - 740, vy: -40, text: t, life: 1.6, age: 0, color: c, size: 70, crit: true });
+  battle.shake = 0.7; battle.zoom = 0.8; sfx('rage'); vib([30, 20, 30]);
+  if (e.mech === 'vanish') { say('SUMIU!', '#c8a8ff'); e.invul = true; e.phase = { type: 'vanish', t: 0, dur: 1.6 }; }
+  else if (e.mech === 'shield') { say('ESCUDO! TOQUE!', '#9ae8ff'); e.invul = true; e.phase = { type: 'shield', t: 0, dur: 4, hits: 0, need: 8 }; }
+  else if (e.mech === 'freeze') { say('CONGELOU!', '#7fd8ff'); battle.freeze = 3; }   // aliados param; seus toques valem x2
+}
+function endPhase(e) {
+  battle.fx.push({ kind: 'burst', x: e.x, y: e.y - 400, color: e.phase && e.phase.type === 'shield' ? '#9ae8ff' : '#c8a8ff', age: 0, life: 0.5, size: 300 });
+  spawnParticles(e.x, e.y - 350, '#ffffff', 20, { min: 150, max: 450, life: 0.6, r: 5 });
+  e.invul = false; e.phase = null; battle.shake = 0.6; sfx('kill');
 }
 
 // ---------------------------------------------------------------- timer
@@ -991,6 +1216,14 @@ function updateBattle(dt) {
   }
 
   if (battle.state === 'fighting' && !(e.intro > 0)) {
+    if (e.life !== undefined && !e.isDead) {                    // veloz / tesouro: foge se demorar
+      e.life -= dt;
+      if (e.life <= 0) { onEnemyFled(); return; }
+    }
+    if (e.boss && e.mech && !e.mechDone && !e.isDead && e.hp / e.maxHp < 0.6) startMech(e);
+    if (e.phase) { e.phase.t += dt; if (e.phase.t >= e.phase.dur) endPhase(e); }
+    if (e.type === 'tesouro' && Math.random() < dt * 14)
+      spawnParticles(e.x + rand(-140, 140), e.y - rand(80, 480), '#ffe066', 1, { min: 10, max: 60, life: 0.6, r: 4, grav: -120 });
     // combo decai
     if (battle.comboTimer > 0) {
       battle.comboTimer -= dt;
@@ -1000,7 +1233,7 @@ function updateBattle(dt) {
     // (depois que o tempo do chefe acaba, não sai golpe novo; os que já estão em voo ainda contam)
     if (!e.isDead && !(e.boss && e.timer <= 0)) fireAllies(dt, e);
     // timer do chefe
-    if (e.boss && battle.freeze <= 0) {
+    if (e.boss && battle.freeze <= 0 && !e.phase) {
       e.timer = Math.max(0, e.timer - dt);
       // golpes dos aliados já disparados dentro do tempo ainda podem derrotar o chefe
       if (e.timer <= 0 && !battle.shots.some(s => s.e === e)) {
@@ -1020,14 +1253,15 @@ function updateBattle(dt) {
     battle.deadTimer += dt;
     e.dead = Math.min(1, battle.deadTimer * 2.2);
     if (battle.deadTimer > (e.boss ? 1.7 : 0.85)) {
-      if (battle.farming) {
+      if (battle.farming || e.type === 'tesouro') {
         // preso no boss: continua farmando monstros ate o jogador apertar BOSS
-        spawnEnemy(true);
+        spawnEnemy(battle.farming);
       } else {
         // boss derrotado -> avanca e troca de mundo a cada 10
         const prevWorld = worldOf(G.stage);
         G.stage++;
         if (G.stage > G.bestStage) G.bestStage = G.stage;
+        if (G.stage > G.runBest) G.runBest = G.stage;
         G.worldIndex = worldOf(G.stage);
         if (G.worldIndex !== prevWorld) {            // mudou de mundo: cenário desliza + faixa
           battle.slide = { from: prevWorld, to: G.worldIndex, k: 0 };
@@ -1063,6 +1297,13 @@ function updateExtras(dt) {
     ui.goldShown += (G.gold - ui.goldShown) * Math.min(1, dt * 6);
     if (G.gold - ui.goldShown < Math.max(0.5, G.gold * 1e-4)) ui.goldShown = G.gold;
   }
+  battle.chk = (battle.chk || 0) + dt;
+  if (battle.chk > 2) {
+    battle.chk = 0; dailyEnsure();
+    const ach = checkAchievements();
+    if (ach.length) { toast(ach[0]); sfx('win'); }
+  }
+  if (ui.rebirthConfirm > 0) ui.rebirthConfirm = Math.max(0, ui.rebirthConfirm - dt);
   if (ui.coinPulse > 0) ui.coinPulse = Math.max(0, ui.coinPulse - dt * 5);
   if (ui.press) { ui.press.age += dt; if (ui.press.age > 0.2) ui.press = null; }
   // moedas: sobem, e depois voam em direção ao contador
@@ -1171,12 +1412,18 @@ function drawBattle() {
     const p = bossIntroP(e);
     dropY = p < LAND_AT ? -1100 * (1 - Math.pow(p / LAND_AT, 2)) : 0;
   }
-  const enterX = e.boss ? 0 : (1 - easeOut(e.spawnAnim)) * 280;
+  let enterX = e.boss ? 0 : (1 - easeOut(e.spawnAnim)) * 280;
+  if (e.type === 'veloz') enterX += Math.sin(t * 7) * 50;           // não para quieto
+  if (e.type === 'tesouro') enterX += Math.sin(t * 4) * 130;
+  if (e.fled) enterX += battle.deadTimer * 1000;                    // sai correndo
+  const tcMap = { tesouro: ['#ffd24a', 0.32 + 0.14 * Math.sin(t * 8)], blindado: ['#8ab4ff', 0.3], veloz: ['#7aff9a', 0.18] };
+  const tc = tcMap[e.type];
+  const vanishA = e.phase && e.phase.type === 'vanish' ? 0.08 + 0.06 * Math.sin(t * 30) : 1;
   ctx.save();
   ctx.translate(shakeX, shakeY);
   drawMonsterSprite(e.sprite, e.x, e.y + dropY, (e.boss ? 860 : 660),
     { t, hurt: e.hurt, dead: e.dead, spawn: e.spawnAnim, kick: e.kick, kdir: e.kdir, rage: e.rageK,
-      hop: !e.boss, offX: enterX });
+      hop: !e.boss, offX: enterX, tc: tc && tc[0], ta: tc && tc[1], alpha: vanishA });
   ctx.restore();
 
   // PERSONAGENS
@@ -1189,13 +1436,14 @@ function drawBattle() {
   const allies = allyList().map((a, i) => ({ d: a.d, sp: a.sp, attacking: allyState(a.d.id).anim,
                                               cheer: (battle.cheerT - i * 0.07) / 0.9 }));
   const drawAlly = a => drawHeroSprite(a.d.sprite, a.sp.x, yh + a.sp.y, 236 * (1 + a.sp.y / 600),
-    { t, attack: a.attacking, dir: Math.sign(e.x - a.sp.x), cheer: a.cheer, droop: lost });
+    { t, attack: a.attacking, dir: Math.sign(e.x - a.sp.x), cheer: a.cheer, droop: lost,
+      tier: evoTier(G.heroes[a.d.id].level), aura: a.d.body, frozen: battle.freeze > 0 });
   allies.filter(a => a.sp.y < 0).forEach(drawAlly);
 
   // ---- principal
   const mh = mainHero();
   const swing = battle.playerSwing || 0;                       // 0..1, decai com o tempo
-  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost });
+  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
   // anel de destaque sob o principal
   ctx.save();
   ctx.globalAlpha = 0.5 + Math.sin(t * 3) * 0.15;
@@ -1208,6 +1456,14 @@ function drawBattle() {
   allies.filter(a => a.sp.y >= 0).forEach(drawAlly);
 
   drawShots();
+  if (e.phase && e.phase.type === 'shield') {                         // bolha de gelo do chefe
+    const hh = e.boss ? 860 : 660, cy2 = e.y - hh * 0.5;
+    ctx.fillStyle = 'rgba(140,225,255,0.22)';
+    ctx.beginPath(); ctx.ellipse(e.x, cy2, hh * 0.42, hh * 0.55, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,248,255,0.9)'; ctx.lineWidth = 6; ctx.stroke();
+    txt(String(Math.max(0, e.phase.need - e.phase.hits)), e.x, cy2 + 30, 110, '#e8fbff',
+        { align: 'center', weight: 900, stroke: '#0a3a55', strokeSize: 14 });
+  }
   drawParticles();
   drawCoins();
   ctx.restore();                                     // fim do zoom
@@ -1217,6 +1473,12 @@ function drawBattle() {
     ctx.fillRect(0, ARENA.y, W, ARENA.h);
   }
   drawPopups();
+  if (e.maxLife && !e.isDead) {                                       // barra de fuga
+    const k = clamp(e.life / e.maxLife, 0, 1);
+    ctx.fillStyle = 'rgba(10,5,20,0.7)'; roundRect(ctx, W / 2 - 130, ARENA.y + 16, 260, 20, 10); ctx.fill();
+    ctx.fillStyle = k > 0.4 ? '#ffd24a' : '#ff5a4a'; roundRect(ctx, W / 2 - 128, ARENA.y + 18, Math.max(4, 256 * k), 16, 8); ctx.fill();
+    txt('FUGINDO! TOQUE!', W / 2, ARENA.y + 62, 22, '#ffffff', { align: 'center', weight: 900, stroke: '#1a0a2a', strokeSize: 6 });
+  }
   drawBossIntroText(e);
   drawBanner();
 }
@@ -1249,14 +1511,17 @@ const ui = {
   toast: null,
   toastTimer: 0,
   scrollY: 0,
-  hoverBtn: -1
+  hoverBtn: -1,
+  tab: 'status',       // aba do painel MAIS: status | relics | missions | rebirth
+  rebirthConfirm: 0,
+  offline: null        // { secs, gold } enquanto o aviso de ganho offline está aberto
 };
 
 const BOTTOM_BTNS = [
   { id: 'map',      label: 'MAPA',      x: 0 },
   { id: 'heroes',   label: 'HERÓIS',    x: 1 },
   { id: 'upgrades', label: 'MELHORIAS', x: 2 },
-  { id: 'status',   label: 'STATUS',    x: 3 }
+  { id: 'status',   label: 'MAIS',      x: 3 }
 ];
 
 // ------------------------------------------------------------------ texto
@@ -1311,7 +1576,7 @@ function drawHUD() {
 
   // nome do chefe + nível
   if (e) {
-    const name = e.kind.name;
+    const name = e.label || e.kind.name;
     const nm = e.boss ? '★ ' + name : name;
     txt(nm, W / 2, 100, e.boss ? 24 : 21, e.boss ? '#ffb07a' : '#e8dcff',
       { align: 'center', weight: 900, stroke: '#0a0514', strokeSize: 5 });
@@ -1521,7 +1786,8 @@ function drawPanel() {
   ctx.strokeStyle = '#7a5aa8'; ctx.lineWidth = 4; ctx.stroke();
 
   const title = { heroes: 'HERÓIS', upgrades: 'MELHORIAS', status: 'STATUS', map: 'MAPA DOS MUNDOS' }[ui.panel];
-  txt(title, W / 2, py + 46, 32, '#e0d0ff', { align: 'center', weight: 900 });
+  if (ui.panel === 'status') drawTabs(px, py, pw);
+  else txt(title, W / 2, py + 46, 32, '#e0d0ff', { align: 'center', weight: 900 });
 
   if (ui.panel === 'heroes') drawHeroPanel(px, py, pw, ph);
   else if (ui.panel === 'map') drawMapPanel(px, py, pw, ph);
@@ -1541,10 +1807,10 @@ function drawHeroPanel(px, py, pw, ph) {
     ctx.strokeStyle = 'rgba(255,210,74,0.55)'; ctx.lineWidth = 2; ctx.stroke();
 
     ctx.save();
-    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0 });
+    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
     ctx.restore();
 
-    txt(mh.name, px + 118, y + 34, 24, '#ffe08a', { weight: 900 });
+    txt(mh.name + (evoTier(G.tapLevel) ? '  ' + '★'.repeat(evoTier(G.tapLevel)) : ''), px + 118, y + 34, 24, '#ffe08a', { weight: 900 });
     txt(`Nv ${G.tapLevel} · ${fmtDmg(clickDamage())} por clique · ${Math.round(critChance()*100)}% crit`,
         px + 118, y + 60, 15, '#ffe08a');
 
@@ -1577,11 +1843,11 @@ function drawHeroPanel(px, py, pw, ph) {
 
     // miniatura
     ctx.save();
-    drawHeroSprite(d.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0 });
+    drawHeroSprite(d.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(st.level), aura: d.body });
     ctx.restore();
 
     // nome + nível
-    txt(d.name, px + 118, y + 34, 24, '#fff', { weight: 900 });
+    txt(d.name + (st.unlocked && evoTier(st.level) ? '  ' + '★'.repeat(evoTier(st.level)) : ''), px + 118, y + 34, 24, '#fff', { weight: 900 });
     if (st.unlocked) {
       txt(`Nv ${st.level} · ${fmt(heroDps(d.id))} dps`, px + 118, y + 62, 17, '#a8e0b0');
     } else {
@@ -1670,7 +1936,25 @@ function drawUpgradesPanel(px, py, pw, ph) {
       px + 44, y + 26, 16, '#d8c8f0');
 }
 
+const TABS = [
+  { id: 'status', label: 'STATUS' }, { id: 'relics', label: 'RELÍQUIAS' },
+  { id: 'missions', label: 'MISSÕES' }, { id: 'rebirth', label: 'RENASCER' }
+];
+function drawTabs(px, py, pw) {
+  const tw = (pw - 24) / TABS.length;
+  TABS.forEach((t, i) => {
+    const x = px + 12 + i * tw, on = ui.tab === t.id;
+    ctx.fillStyle = on ? '#5a3f8a' : '#2a1c40';
+    roundRect(ctx, x + 3, py + 16, tw - 6, 54, 12); ctx.fill();
+    ctx.strokeStyle = on ? '#c8a8ff' : '#4a3868'; ctx.lineWidth = 2; ctx.stroke();
+    txt(t.label, x + tw / 2, py + 52, 19, on ? '#ffffff' : '#a898c0', { align: 'center', weight: 900 });
+  });
+}
+
 function drawStatusPanel(px, py, pw, ph) {
+  if (ui.tab === 'relics') return drawRelicsPanel(px, py, pw, ph);
+  if (ui.tab === 'missions') return drawMissionsPanel(px, py, pw, ph);
+  if (ui.tab === 'rebirth') return drawRebirthPanel(px, py, pw, ph);
   const unlocked = HERO_DEFS.filter(d => !d.isMain && G.heroes[d.id].unlocked).length;
   const total = HERO_DEFS.filter(d => !d.isMain).length;
   const rows = [
@@ -1682,7 +1966,8 @@ function drawStatusPanel(px, py, pw, ph) {
     ['Melhor fase', String(G.bestStage), '#b8a8d0'],
     ['Mundo mais longe', G.maxWorld + ' / ' + WORLDS.length, '#b8a8d0'],
     ['Inimigos derrotados', fmt(G.kills), '#b8a8d0'],
-    ['Melhor combo', '×' + G.bestCombo, '#b8a8d0']
+    ['Melhor combo', '×' + G.bestCombo, '#b8a8d0'],
+    ['Essência / renascimentos', G.essence + ' / ' + G.rebirths, '#ffb0e8']
   ];
   let y = py + 100;
   for (const [label, value, col] of rows) {
@@ -1692,6 +1977,122 @@ function drawStatusPanel(px, py, pw, ph) {
     txt(value, px + pw - 44, y + 44, 24, col, { align: 'right', weight: 900 });
     y += 80;
   }
+}
+
+function wrapText(str, x, y, maxW, size, color, lh) {
+  ctx.font = `700 ${size}px "Trebuchet MS", "DejaVu Sans", sans-serif`;   // mesma fonte do txt()
+  let line = '';
+  for (const w of str.split(' ')) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line) { txt(line, x, y, size, color); y += lh; line = w; }
+    else line = test;
+  }
+  if (line) txt(line, x, y, size, color);
+  return y + lh;
+}
+
+// ------------------------------------------------------------- relíquias
+function drawRelicsPanel(px, py, pw, ph) {
+  let y = py + 100;
+  y = wrapText('Os chefes e as conquistas dão relíquias. Cada nível melhora um bônus para sempre (mesmo depois de renascer).',
+               px + 36, y + 6, pw - 100, 16, '#b8a8d0', 22) + 10;
+  for (const r of RELICS) {
+    const lv = relicLv(r.id), bonus = r.unit === '%' ? Math.round(lv * r.per * 100) + '%' : Math.round(lv * r.per * 100) + ' pt';
+    ctx.fillStyle = 'rgba(50,36,80,0.5)';
+    roundRect(ctx, px + 20, y, pw - 40, 100, 14); ctx.fill();
+    ctx.fillStyle = lv ? r.color : '#3a2f50';
+    ctx.beginPath(); ctx.arc(px + 76, y + 50, 32, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 3; ctx.stroke();
+    txt(String(lv), px + 76, y + 62, 34, lv ? '#1a0a2a' : '#6a5a82', { align: 'center', weight: 900 });
+    txt(r.name, px + 130, y + 38, 22, lv ? '#fff' : '#8a7aa8', { weight: 900 });
+    txt(lv ? `+${bonus} ${r.desc}` : `${r.desc}: ainda sem nível`, px + 130, y + 70, 16, lv ? '#a8e0b0' : '#6a5a82');
+    y += 112;
+  }
+  txt(`Bônus de Essência: +${Math.round(ESSENCE_BONUS * G.essence * 100)}% de dano`, px + 36, y + 24, 18, '#ffb0e8', { weight: 800 });
+}
+
+// ------------------------------------------------------- missões / conquistas
+function drawMissionsPanel(px, py, pw, ph) {
+  dailyEnsure();
+  let y = py + 104;
+  txt('MISSÕES DO DIA', px + 36, y + 14, 22, '#e0d0ff', { weight: 900 });
+  txt('as 3 juntas dão uma relíquia', px + pw - 36, y + 14, 14, '#8a7aa8', { align: 'right' });
+  y += 30;
+  G.daily.ids.forEach((id, i) => {
+    const m = MISSION_POOL.find(x => x.id === id), done = G.daily.done[i];
+    const cur = Math.min(m.n, G.daily.prog[m.stat] || 0);
+    ctx.fillStyle = done ? 'rgba(40,90,60,0.55)' : 'rgba(50,36,80,0.5)';
+    roundRect(ctx, px + 20, y, pw - 40, 84, 12); ctx.fill();
+    txt(m.txt(m.n), px + 40, y + 32, 20, done ? '#b8f0c8' : '#fff', { weight: 800 });
+    txt(done ? 'FEITA' : `${cur} / ${m.n}`, px + pw - 40, y + 32, 18, done ? '#8aff9a' : '#d8c8f0', { align: 'right', weight: 800 });
+    ctx.fillStyle = '#2a1c40'; roundRect(ctx, px + 40, y + 48, pw - 80, 14, 7); ctx.fill();
+    ctx.fillStyle = done ? '#5adc7a' : '#ffb84a';
+    roundRect(ctx, px + 40, y + 48, Math.max(6, (pw - 80) * cur / m.n), 14, 7); ctx.fill();
+    y += 94;
+  });
+  txt('Recompensa de cada missão: ' + fmt(missionGold()) + ' de ouro', px + 36, y + 14, 15, '#a898c0');
+  y += 44;
+  const n = ACHIEVEMENTS.filter(a => G.ach[a.id]).length;
+  txt(`CONQUISTAS  ${n} / ${ACHIEVEMENTS.length}`, px + 36, y + 14, 22, '#e0d0ff', { weight: 900 });
+  txt('cada uma dá uma relíquia', px + pw - 36, y + 14, 14, '#8a7aa8', { align: 'right' });
+  y += 30;
+  for (const a of ACHIEVEMENTS) {
+    const ok = !!G.ach[a.id];
+    ctx.fillStyle = ok ? 'rgba(90,70,30,0.55)' : 'rgba(40,28,60,0.5)';
+    roundRect(ctx, px + 20, y, pw - 40, 40, 10); ctx.fill();
+    txt((ok ? '★ ' : '☆ ') + a.txt, px + 40, y + 27, 17, ok ? '#ffe08a' : '#8a7aa8', { weight: 700 });
+    y += 46;
+    if (y > py + ph - 30) break;
+  }
+}
+
+// ------------------------------------------------------------------ renascer
+const REBIRTH_BTN = { x: 90, y: 700, w: 0, h: 96 };
+function drawRebirthPanel(px, py, pw, ph) {
+  let y = py + 104;
+  txt(`ESSÊNCIA: ${G.essence}`, px + 36, y + 20, 30, '#ffb0e8', { weight: 900 });
+  txt(`bônus atual: +${Math.round(ESSENCE_BONUS * G.essence * 100)}% de dano (toque e aliados)`, px + 36, y + 52, 18, '#e8c8f0');
+  y += 84;
+  y = wrapText('Renascer volta você para a fase 1 sem ouro, melhorias e aliados, mas ganha Essência: cada uma dá +15% de dano para sempre. Relíquias, conquistas e missões ficam.',
+               px + 36, y + 10, pw - 100, 18, '#d8c8f0', 26) + 10;
+  y = wrapText('Você ganha Essência pelos mundos completos nesta rodada, depois do 3º mundo (fase 31 em diante).',
+               px + 36, y + 10, pw - 100, 17, '#a898c0', 24) + 16;
+  const gain = essenceGain();
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 120, 14); ctx.fill();
+  txt(`Melhor fase desta rodada: ${G.runBest}`, px + 44, y + 40, 20, '#fff', { weight: 800 });
+  txt(gain > 0 ? `Renascer agora: +${gain} Essência (+${Math.round(gain * ESSENCE_BONUS * 100)}% de dano)`
+              : 'Ainda não dá: chegue à fase 31', px + 44, y + 80, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
+  y += 150;
+  const bx = px + 60, bw = pw - 120, by = y, bh = 96;
+  REBIRTH_BTN.x = bx; REBIRTH_BTN.y = by; REBIRTH_BTN.w = bw; REBIRTH_BTN.h = bh;
+  const ok = gain > 0, conf = ui.rebirthConfirm > 0;
+  ctx.fillStyle = !ok ? '#2a1f38' : (conf ? '#a02a2a' : '#6a2a8a');
+  roundRect(ctx, bx, by, bw, bh, 16); ctx.fill();
+  ctx.strokeStyle = !ok ? '#4a3a5a' : (conf ? '#ff8a8a' : '#d8a0ff'); ctx.lineWidth = 3; ctx.stroke();
+  txt(!ok ? 'RENASCER (bloqueado)' : (conf ? 'TOQUE DE NOVO PARA CONFIRMAR' : 'RENASCER'),
+      bx + bw / 2, by + 58, conf ? 26 : 32, ok ? '#fff' : '#7a6a8a', { align: 'center', weight: 900 });
+}
+
+// -------------------------------------------------- aviso de ganho offline
+function drawOfflineModal() {
+  const o = ui.offline; if (!o) return;
+  ctx.fillStyle = 'rgba(6,3,12,0.82)'; ctx.fillRect(0, 0, W, H);
+  const bx = 70, bw = W - 140, by = 480, bh = 520;
+  const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#2c1a46'); g.addColorStop(1, '#170d26');
+  ctx.fillStyle = g; roundRect(ctx, bx, by, bw, bh, 26); ctx.fill();
+  ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 5; ctx.stroke();
+  txt('BEM-VINDO DE VOLTA!', W / 2, by + 80, 44, '#ffe08a', { align: 'center', weight: 900, stroke: '#2a1500', strokeSize: 8 });
+  const h = Math.floor(o.secs / 3600), m = Math.floor((o.secs % 3600) / 60);
+  txt('Você ficou fora por ' + (h ? h + 'h ' : '') + m + 'min', W / 2, by + 140, 26, '#d8c8f0', { align: 'center', weight: 700 });
+  txt('Seus aliados farmaram:', W / 2, by + 200, 26, '#d8c8f0', { align: 'center', weight: 700 });
+  drawCoin(W / 2 - 150, by + 290, 30);
+  txt(fmt(o.gold), W / 2 - 100, by + 310, 66, '#ffd24a', { weight: 900, stroke: '#3a2500', strokeSize: 10 });
+  txt('(até ' + OFFLINE.maxHours + 'h, a ' + Math.round(OFFLINE.eff * 100) + '% do ritmo normal)', W / 2, by + 370, 18, '#8a7aa8', { align: 'center' });
+  const pulse = 0.6 + 0.4 * Math.sin(battle.t * 5);
+  ctx.globalAlpha = 0.6 + 0.4 * pulse;
+  ctx.fillStyle = '#2f8a4a'; roundRect(ctx, bx + 80, by + 410, bw - 160, 72, 16); ctx.fill();
+  ctx.globalAlpha = 1;
+  txt('COLETAR', W / 2, by + 459, 38, '#fff', { align: 'center', weight: 900, stroke: '#0a2a14', strokeSize: 7 });
 }
 
 // --------------------------------------------------------------- input
@@ -1706,6 +2107,19 @@ function panelHitTest(mx, my) {
   if (!ui.panel) return null;
   const px = 30, pw = W - 60, py = ARENA.y + 40, ph = ARENA.h - 120;
   if (mx < px || mx > px + pw || my < py || my > py + ph) return null;
+
+  if (ui.panel === 'status') {
+    if (my >= py + 16 && my <= py + 70) {
+      const tw = (pw - 24) / TABS.length;
+      const i = Math.floor((mx - px - 12) / tw);
+      if (i >= 0 && i < TABS.length) return { type: 'tab', id: TABS[i].id };
+    }
+    if (ui.tab === 'rebirth') {
+      const b = REBIRTH_BTN;
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return { type: 'rebirth' };
+    }
+    return { type: 'none' };      // tocar dentro do painel não fecha nem bate
+  }
 
   if (ui.panel === 'heroes') {
     let y = py + 90; const rowH = 104;
@@ -1755,7 +2169,23 @@ function tryBuyHero(id) {
   if (G.gold < cost) { toast('FALTAM ' + fmt(cost - G.gold) + ' DE OURO'); sfx('fail'); return; }
   G.gold -= cost; sfx('buy');
   if (!st.unlocked) { st.unlocked = true; st.level = 1; toast(d.name + ' ENTROU NO TIME!'); }
-  else { st.level++; toast(d.name + ' Nv ' + st.level); }
+  else { st.level++; toast(evoTier(st.level) > evoTier(st.level - 1) ? d.name + ' EVOLUIU! ' + '★'.repeat(evoTier(st.level)) : d.name + ' Nv ' + st.level); if (evoTier(st.level) > evoTier(st.level - 1)) { sfx('world'); battle.zoom = 0.8; } }
+  saveGame();
+}
+
+function tryRebirth() {
+  if (essenceGain() < 1) { toast('CHEGUE À FASE 31 PRIMEIRO'); sfx('fail'); return; }
+  if (!(ui.rebirthConfirm > 0)) { ui.rebirthConfirm = 4; sfx('click'); return; }   // 1º toque: pede confirmação
+  const gain = essenceGain();
+  doRebirth();
+  ui.rebirthConfirm = 0; ui.panel = null;
+  battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
+  for (const k in allyStates) delete allyStates[k];
+  battle.slide = null; battle.freeze = 0;
+  spawnEnemy(false);
+  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA', color: '#ffb0e8', age: 0, life: 2.2 };
+  battle.zoom = 1; battle.flash = 0.6; sfx('world'); vib([60, 40, 120]);
+  { const a = checkAchievements(); if (a.length) toast(a[0]); }
   saveGame();
 }
 
@@ -1764,7 +2194,8 @@ function tryUpgrade(id) {
     const c = tapCost();
     if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
     G.gold -= c; G.tapLevel++; sfx('buy');
-    toast('TOQUE Nv ' + G.tapLevel);
+    toast(evoTier(G.tapLevel) > evoTier(G.tapLevel - 1) ? 'KAEL EVOLUIU! ' + '★'.repeat(evoTier(G.tapLevel)) : 'TOQUE Nv ' + G.tapLevel);
+    if (evoTier(G.tapLevel) > evoTier(G.tapLevel - 1)) { sfx('world'); battle.zoom = 0.8; }
   } else if (id === 'crit') {
     const c = critCost();
     if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
@@ -1785,6 +2216,9 @@ function canvasToGame(clientX, clientY) {
 }
 
 function handleTap(gx, gy) {
+  // aviso de ganho offline: qualquer toque coleta
+  if (ui.offline) { G.gold += ui.offline.gold; ui.offline = null; sfx('win'); saveGame(); return; }
+
   // botão de som (canto do HUD)
   if (Math.hypot(gx - MUTE_BTN.x, gy - MUTE_BTN.y) <= MUTE_BTN.r + 12) { sndToggle(); return; }
 
@@ -1803,6 +2237,8 @@ function handleTap(gx, gy) {
     if (hit) {
       if (hit.type === 'hero') tryBuyHero(hit.id);
       else if (hit.type === 'upgrade') tryUpgrade(hit.id);
+      else if (hit.type === 'tab') { ui.tab = hit.id; ui.rebirthConfirm = 0; sfx('click'); }
+      else if (hit.type === 'rebirth') tryRebirth();
       return;
     }
     // tocar fora fecha
@@ -1822,7 +2258,7 @@ function handleTap(gx, gy) {
   const e = battle.enemy;
   if (!e || e.isDead || battle.state !== 'fighting' || e.intro > 0) return;
   const isCrit = Math.random() < critChance();
-  const dmg = clickDamage() * (isCrit ? BAL.critMult : 1);
+  const dmg = clickDamage() * (isCrit ? BAL.critMult : 1) * (battle.freeze > 0 ? 2 : 1);   // congelado: toque x2
   battle.playerSwing = 1;                    // o principal golpeia
   hitEnemy(dmg, 'tap', isCrit);
   // marca visual no ponto tocado
@@ -1893,6 +2329,7 @@ function frame(now) {
     drawPanel();
     drawBottomBar();
     drawToast(dt);
+    drawOfflineModal();
 
     if (battle.state === 'bossLost') drawBossLost();
   } catch (e) {
@@ -1926,10 +2363,20 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveGame();
 });
 
+// ganho offline: calcula o ouro do tempo em que o jogo ficou fechado
+function checkOffline() {
+  dailyEnsure();
+  if (!G.lastSeen) return;
+  const secs = (Date.now() - G.lastSeen) / 1000;
+  const gold = offlineGold(secs);
+  if (gold > 0) ui.offline = { secs: Math.min(secs, OFFLINE.maxHours * 3600), gold };
+}
+
 // ------------------------------------------------------------- boot
 function boot() {
   resize();
   loadGame();
+  checkOffline();
   loadAssets(() => { spawnEnemy(); });
   requestAnimationFrame(frame);
 }

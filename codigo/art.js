@@ -78,7 +78,8 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   ctx.translate(cx + (opt.offX || 0), cy + breathe);
   ctx.rotate(sway);
   ctx.scale(1, sq);
-  ctx.globalAlpha = 1 - dead * 0.9;
+  const baseA = opt.alpha === undefined ? 1 : opt.alpha;
+  ctx.globalAlpha = (1 - dead * 0.9) * baseA;
 
   // sombra
   if (dead === 0) {
@@ -96,7 +97,8 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   const tint = hurt > 0 ? hurt / 0.14 * 0.55 : 0;
   const deadTint = dead > 0 ? Math.max(0, 0.9 - dead * 1.6) : 0;
   const white = Math.max(tint, deadTint, kick * 0.18);
-  if (white > 0 || rage > 0) {
+  const tcA = opt.tc ? (opt.ta || 0) : 0;
+  if (white > 0 || rage > 0 || tcA > 0) {
     // pinta em um canvas à parte: o "source-atop" no canvas principal coloriria o cenário (um retângulo)
     const cw = Math.ceil(w), ch = Math.ceil(h);
     if (!drawMonsterSprite.cv) drawMonsterSprite.cv = document.createElement('canvas');
@@ -107,6 +109,10 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
     if (rage > 0) {
       c2.globalAlpha = rage * (0.2 + 0.14 * Math.sin(t * 11));
       c2.fillStyle = '#ff2a10'; c2.fillRect(0, 0, cw, ch);
+    }
+    if (tcA > 0) {
+      c2.globalAlpha = tcA;
+      c2.fillStyle = opt.tc; c2.fillRect(0, 0, cw, ch);
     }
     if (white > 0) {
       c2.globalAlpha = white;
@@ -145,11 +151,38 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   ctx.fill();
   ctx.globalAlpha = 1;
 
+  // aura de evolução (níveis 10 / 25 / 50): brilho atrás, pulsando e com faíscas
+  const tier = opt.tier || 0;
+  if (tier > 0) {
+    const ac = opt.aura || '#ffd24a';
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const pu = 0.75 + 0.25 * Math.sin(t * (2 + tier) + ph);
+    const R = h * (0.42 + tier * 0.08) * (1 + (tier > 1 ? 0.06 * pu : 0));
+    const gx = ctx.createRadialGradient(cx, footY - h * 0.5, R * 0.1, cx, footY - h * 0.5, R);
+    gx.addColorStop(0, ac + (tier === 1 ? '55' : '77')); gx.addColorStop(1, ac + '00');
+    ctx.fillStyle = gx;
+    ctx.beginPath(); ctx.arc(cx, footY - h * 0.5, R, 0, 7); ctx.fill();
+    if (tier >= 3) {
+      ctx.fillStyle = ac;
+      for (let i = 0; i < 4; i++) {
+        const a = t * 1.6 + i * Math.PI / 2;
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * h * 0.34, footY - h * 0.5 + Math.sin(a) * h * 0.5, 4, 0, 7); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
   ctx.save();
   ctx.translate(cx + dir * pulse * 26, footY - hop - pulse * 6);   // dá um passo à frente
   ctx.rotate(dir * pulse * 0.07 + (droop ? 0.05 * Math.sin(ph) : 0));
   ctx.scale(1 + pulse * 0.05 - breathe * 0.4 - droop * 0.02, 1 - pulse * 0.04 + breathe - droop * 0.06);
   ctx.drawImage(im, -w / 2, -h, w, h);
+  if (opt.frozen) {
+    ctx.fillStyle = 'rgba(150,225,255,0.38)';
+    roundRect(ctx, -w * 0.3, -h * 0.98, w * 0.6, h * 0.98, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(230,250,255,0.85)'; ctx.lineWidth = 3; ctx.stroke();
+  }
   ctx.restore();
 }
 

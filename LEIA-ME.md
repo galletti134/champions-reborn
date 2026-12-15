@@ -58,7 +58,7 @@ champions-reborn/
 │   ├── bundle.py    empacotador (gera o arquivo único)
 │   ├── assets/      24 imagens (sprites e cenários)
 │   └── simulacao/   scripts de balanceamento
-├── capturas/                    <- prints reais do jogo (v1.1; combate v1.2 e animações v1.3 também em capturas/)
+├── capturas/                    <- prints reais do jogo (v1.1; combate v1.2, animações v1.3 e progressão v1.4 também em capturas/)
 └── documentacao/
     ├── BALANCEAMENTO.md
     ├── COMO_EDITAR.md

@@ -93,3 +93,9 @@ Em `codigo/battle.js`, tabela `ALLY_ATTACK`: `interval` (segundos entre golpes),
   Música: `MUSIC_WORLDS` (nota base e escala por mundo) e `MUSIC_PAT` (padrão do arpejo).
 - Entrada do chefe: `INTRO_TIME` e `LAND_AT` em `battle.js`.
 - Fúria do chefe: limite de 30% em `hitEnemy`. Moedas e faixas: `updateExtras` / `drawBanner`.
+
+## Progressão (v1.4)
+
+Em `core.js`: `RELICS` (nome, bônus por nível), `ESSENCE_BONUS`, `essenceGain()` (quando e quanto renascer
+dá), `OFFLINE` (horas máximas, eficiência), `MISSION_POOL` e `ACHIEVEMENTS`. Tipos de monstro e mecânicas
+de chefe ficam em `spawnEnemy` e `startMech` (`battle.js`).
