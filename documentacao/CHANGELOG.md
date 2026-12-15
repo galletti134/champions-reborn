@@ -2,13 +2,14 @@
 
 ## 1.9 — o ATAQUE do herói principal passa a valer a pena
 
-- **Toque proporcional ao time:** com 4 toques por segundo, o toque soma uma fração do DPS dos aliados: 2% no
-  nível 1 do ATAQUE, subindo em linha reta até **10% no nível 40**, e depois +0,1% por nível
+- **Toque proporcional ao time:** com 4 toques por segundo, o toque soma uma fração do DPS dos aliados: 5% no
+  nível 1 do ATAQUE, subindo em linha reta até **25% no nível 40**, e depois +0,25% por nível
   (`BAL.tapShare` em core.js). Cada clique = essa fração ÷ 4. Antes, melhorar o herói principal quase não
   mudava nada a partir da fase 30.
 - **Aliados mais fracos:** `BAL.heroDpsFactor` de 0,55 para 0,45 (cerca de −18% de dano).
-- Simulação (jogador ativo): o toque passa de 0% para 9–19% do dano nas fases 30 a 80 (com 4 toques/s; 5–10% com 2 toques/s); o ritmo
-  é parecido com o anterior (fase 50 em ~32 min, fase 80 em ~58 min). Ouro dos chefes e crescimento da vida: sem mudança.
+- Simulação (jogador ativo): o toque passa de 0% para 18–38% do dano nas fases 30 a 80 (com 4 toques/s; 11–23% com 2 toques/s); o ritmo
+  é parecido com o anterior (fase 50 em ~28 min, fase 80 em ~49 min).
+- A versão do jogo (`GAME_VERSION`) aparece na tela de login e na aba PERFIL. Ouro dos chefes e crescimento da vida: sem mudança.
 - **Farmar uma fase já superada:** em MAPA, tocar num mundo abre a lista das fases 1 a 9 dele, com o ouro por
   monstro de cada uma; as já superadas (inclusive do mundo atual) dão para escolher e as outras ficam
   bloqueadas. Aparece "FARMANDO" no topo e o botão roxo **VOLTAR** (no lugar do BOSS), ou o botão dentro do

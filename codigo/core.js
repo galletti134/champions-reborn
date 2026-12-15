@@ -157,8 +157,8 @@ const BAL = {
   critCostBase: 80, critCostMul: 1.30,
   heroDpsFactor: 0.45,          // DPS do herói = 45% do HP da fase em que aparece (era 55%)
   // Toque proporcional ao time: com 'taps' toques por segundo, o toque soma 'share' do DPS dos aliados.
-  // Começa em 2% no nível 1, sobe em linha reta até 10% no nível 40 e depois +0,1% por nível.
-  tapShare: { lv1: 0.02, refLv: 40, ref: 0.10, after: 0.001, taps: 4 },
+  // Começa em 5% no nível 1, sobe em linha reta até 25% no nível 40 e depois +0,25% por nível.
+  tapShare: { lv1: 0.05, refLv: 40, ref: 0.25, after: 0.0025, taps: 4 },
   heroCostKills: 4              // custo de recrutar = 4 mortes nessa fase
 };
 // dentro do mundo o HP cresce 30%; ao trocar de mundo o HP multiplica
@@ -168,6 +168,7 @@ const bossHp   = st => {
   const extra = (st === 10) ? BAL.firstBossMult : 1;
   return Math.ceil(enemyHp(st) * BAL.bossMult * extra);
 };
+const GAME_VERSION = '1.9';
 const isBossSt = st => st % 10 === 0;   // boss = fim de mundo
 // fase "vista": a do mundo anterior que o jogador escolheu para farmar, ou a do avanço (G.stage)
 const viewStage = () => (typeof battle !== 'undefined' && battle.farmAt) || G.stage;

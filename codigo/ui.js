@@ -647,6 +647,7 @@ function installState() {
 }
 function drawProfilePanel(px, py, pw, ph) {
   PROF_BTNS.length = 0;
+  txt('Champions Reborn v' + GAME_VERSION, px + pw - 30, py + 96, 15, '#8a7aa8', { align: 'right', weight: 700 });
   const pr = profActive();
   let y = py + 104;
   ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 130, 16); ctx.fill();
@@ -705,6 +706,7 @@ function drawLogin() {
   ctx.globalAlpha = 1;
   txt('CHAMPIONS', W / 2, 215, 92, '#e8dcff', { align: 'center', weight: 900, stroke: '#1a0a2a', strokeSize: 16 });
   txt('REBORN', W / 2, 335, 128, '#ffd24a', { align: 'center', weight: 900, stroke: '#3a2000', strokeSize: 20 });
+  txt('v' + GAME_VERSION, W / 2, 380, 24, '#b8a8d0', { align: 'center', weight: 700 });
   txt('ESCOLHA SEU PERFIL', W / 2, 440, 34, '#c8b8e8', { align: 'center', weight: 800, stroke: '#0a0514', strokeSize: 7 });
 
   LOGIN.hits.length = 0;

@@ -219,8 +219,8 @@ const BAL = {
   critCostBase: 80, critCostMul: 1.30,
   heroDpsFactor: 0.45,          // DPS do herói = 45% do HP da fase em que aparece (era 55%)
   // Toque proporcional ao time: com 'taps' toques por segundo, o toque soma 'share' do DPS dos aliados.
-  // Começa em 2% no nível 1, sobe em linha reta até 10% no nível 40 e depois +0,1% por nível.
-  tapShare: { lv1: 0.02, refLv: 40, ref: 0.10, after: 0.001, taps: 4 },
+  // Começa em 5% no nível 1, sobe em linha reta até 25% no nível 40 e depois +0,25% por nível.
+  tapShare: { lv1: 0.05, refLv: 40, ref: 0.25, after: 0.0025, taps: 4 },
   heroCostKills: 4              // custo de recrutar = 4 mortes nessa fase
 };
 // dentro do mundo o HP cresce 30%; ao trocar de mundo o HP multiplica
@@ -230,6 +230,7 @@ const bossHp   = st => {
   const extra = (st === 10) ? BAL.firstBossMult : 1;
   return Math.ceil(enemyHp(st) * BAL.bossMult * extra);
 };
+const GAME_VERSION = '1.9';
 const isBossSt = st => st % 10 === 0;   // boss = fim de mundo
 // fase "vista": a do mundo anterior que o jogador escolheu para farmar, ou a do avanço (G.stage)
 const viewStage = () => (typeof battle !== 'undefined' && battle.farmAt) || G.stage;
@@ -2384,6 +2385,7 @@ function installState() {
 }
 function drawProfilePanel(px, py, pw, ph) {
   PROF_BTNS.length = 0;
+  txt('Champions Reborn v' + GAME_VERSION, px + pw - 30, py + 96, 15, '#8a7aa8', { align: 'right', weight: 700 });
   const pr = profActive();
   let y = py + 104;
   ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 130, 16); ctx.fill();
@@ -2442,6 +2444,7 @@ function drawLogin() {
   ctx.globalAlpha = 1;
   txt('CHAMPIONS', W / 2, 215, 92, '#e8dcff', { align: 'center', weight: 900, stroke: '#1a0a2a', strokeSize: 16 });
   txt('REBORN', W / 2, 335, 128, '#ffd24a', { align: 'center', weight: 900, stroke: '#3a2000', strokeSize: 20 });
+  txt('v' + GAME_VERSION, W / 2, 380, 24, '#b8a8d0', { align: 'center', weight: 700 });
   txt('ESCOLHA SEU PERFIL', W / 2, 440, 34, '#c8b8e8', { align: 'center', weight: 800, stroke: '#0a0514', strokeSize: 7 });
 
   LOGIN.hits.length = 0;
