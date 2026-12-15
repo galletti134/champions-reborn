@@ -208,7 +208,7 @@ const LAND_AT = 0.3;           // fração da entrada em que o chefe encosta no 
 function spawnEnemy(farm) {
   const st = G.stage;
   const boss = isBossSt(st) && !farm;
-  const m = boss ? monsterFor(st) : monsterFor(1 + Math.floor(Math.random() * Math.max(1, st)));
+  const m = boss ? monsterFor(st) : monsterFor(st - (isBossSt(st) ? 1 : 0));   // monstro comum do mundo da fase
   // tipos de monstro comum (só a aparência e o HP mudam; ouro acompanha o HP, então
   // a média continua a mesma). O tesouro dá muito ouro mas foge e NÃO avança a fase.
   let type = 'normal', hpMul = 1, gMul = 1, label = null, life;

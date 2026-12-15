@@ -512,20 +512,57 @@ function checkAchievements() {
 }
 
 // ------------------------------------------------------------------ monstros
-const MONSTER_KINDS = [
-  { id: 'goblin',    name: 'GOBLIN SAQUEADOR',  sprite: 'mon-goblin',    unlock: 1 },
-  { id: 'orco',      name: 'ORCO CARNICEIRO',   sprite: 'mon-orco',      unlock: 1 },
-  { id: 'esqueleto', name: 'ESQUELETO ANTIGO',  sprite: 'mon-esqueleto', unlock: 1 },
-  { id: 'golem',     name: 'GOLEM DE MAGMA',    sprite: 'mon-golem',     unlock: 1 }
+// Bestiário: cada mundo tem seus 4 monstros e seu chefe. Hoje existem 4 sprites de monstro e 3 de chefe;
+// cada monstro novo é um sprite-base recolorido (matiz/saturação/brilho) e com nome do mundo.
+// Para usar arte nova, ponha o PNG em assets/, liste em SPRITE_LIST (art.js) e troque o `sprite` abaixo.
+// Formato do sprite recolorido: base|matiz(graus)|saturação|brilho
+const V = (base, h, sat, bri) => base + '|' + h + '|' + (sat === undefined ? 1 : sat) + '|' + (bri === undefined ? 1 : bri);
+const BESTIARY = [
+  { monsters: [ { name: 'GOBLIN SAQUEADOR', sprite: V('mon-goblin', 0, 1, 1) },
+                { name: 'ORCO DA MATA', sprite: V('mon-orco', 65, 0.8, 1) },
+                { name: 'ESQUELETO ERRANTE', sprite: V('mon-esqueleto', 0, 1, 1) },
+                { name: 'GOLEM DE RAIZ', sprite: V('mon-golem', 95, 0.9, 0.95) } ],
+    boss: { name: 'REI GOBLIN', sprite: V('boss-rei-goblin', 0, 1, 1) } },
+  { monsters: [ { name: 'GOBLIN ESCAVADOR', sprite: V('mon-goblin', 330, 0.75, 1.05) },
+                { name: 'ORCO NÔMADE', sprite: V('mon-orco', 10, 0.6, 1.15) },
+                { name: 'MÚMIA ANTIGA', sprite: V('mon-esqueleto', 150, 1.2, 1.15) },
+                { name: 'GOLEM DE AREIA', sprite: V('mon-golem', 20, 0.7, 1.2) } ],
+    boss: { name: 'FARAÓ DRAGÃO', sprite: V('boss-dragao', 150, 1, 1.1) } },
+  { monsters: [ { name: 'GOBLIN CONGELADO', sprite: V('mon-goblin', 160, 0.9, 1.15) },
+                { name: 'ORCO GLACIAL', sprite: V('mon-orco', 170, 0.9, 1.1) },
+                { name: 'ESQUELETO GÉLIDO', sprite: V('mon-esqueleto', 300, 1.6, 1.25) },
+                { name: 'GOLEM DE GELO', sprite: V('mon-golem', 165, 0.9, 1.25) } ],
+    boss: { name: 'DRAGÃO DE GELO', sprite: V('boss-dragao', 0, 0.7, 1.35) } },
+  { monsters: [ { name: 'GOBLIN INCENDIÁRIO', sprite: V('mon-goblin', 300, 1.2, 1) },
+                { name: 'ORCO ÍGNEO', sprite: V('mon-orco', -30, 1.3, 1) },
+                { name: 'ESQUELETO EM BRASA', sprite: V('mon-esqueleto', 140, 1.6, 0.95) },
+                { name: 'GOLEM DE MAGMA', sprite: V('mon-golem', 0, 1, 1) } ],
+    boss: { name: 'DEMÔNIO DE FOGO', sprite: V('boss-demonio', 0, 1, 1) } },
+  { monsters: [ { name: 'GOBLIN DAS SOMBRAS', sprite: V('mon-goblin', 240, 0.85, 0.85) },
+                { name: 'ORCO SOMBRIO', sprite: V('mon-orco', 240, 0.8, 0.8) },
+                { name: 'ESQUELETO ESPECTRAL', sprite: V('mon-esqueleto', 60, 1.3, 0.9) },
+                { name: 'GOLEM ABISSAL', sprite: V('mon-golem', 250, 0.9, 0.8) } ],
+    boss: { name: 'SENHOR DO ABISMO', sprite: V('boss-demonio', 270, 1, 0.9) } },
+  { monsters: [ { name: 'LADRÃO DE TÚMULOS', sprite: V('mon-goblin', 20, 0.45, 0.95) },
+                { name: 'ORCO GUARDIÃO', sprite: V('mon-orco', 15, 0.5, 1) },
+                { name: 'ESQUELETO CAVALEIRO', sprite: V('mon-esqueleto', 180, 1.2, 1) },
+                { name: 'GOLEM DE PEDRA', sprite: V('mon-golem', 20, 0.25, 0.9) } ],
+    boss: { name: 'REI DAS RUÍNAS', sprite: V('boss-rei-goblin', 330, 0.9, 1) } },
+  { monsters: [ { name: 'GOBLIN CRISTALINO', sprite: V('mon-goblin', 270, 1.1, 1.1) },
+                { name: 'ORCO DE CRISTAL', sprite: V('mon-orco', 290, 1.1, 1.05) },
+                { name: 'ESQUELETO GEMADO', sprite: V('mon-esqueleto', 30, 1.5, 1.1) },
+                { name: 'GOLEM DE CRISTAL', sprite: V('mon-golem', 275, 1.1, 1.05) } ],
+    boss: { name: 'DRAGÃO DE CRISTAL', sprite: V('boss-dragao', 60, 1.1, 1.15) } },
+  { monsters: [ { name: 'GOBLIN CELESTIAL', sprite: V('mon-goblin', 0, 1, 1.4) },
+                { name: 'ORCO DOURADO', sprite: V('mon-orco', 20, 1.1, 1.3) },
+                { name: 'ESQUELETO SAGRADO', sprite: V('mon-esqueleto', 0, 0.5, 1.45) },
+                { name: 'GOLEM RADIANTE', sprite: V('mon-golem', 20, 0.9, 1.4) } ],
+    boss: { name: 'ARCANJO CAÍDO', sprite: V('boss-demonio', 30, 0.9, 1.3) } }
 ];
-const BOSS_KINDS = [
-  { id: 'reiGoblin', name: 'REI GOBLIN',       sprite: 'boss-rei-goblin' },
-  { id: 'dragao',    name: 'DRAGÃO DE SOMBRA', sprite: 'boss-dragao' },
-  { id: 'demonio',   name: 'DEMÔNIO DE FOGO',  sprite: 'boss-demonio' }
-];
+// chefe do mundo (fase de chefe) ou um monstro comum sorteado do mundo da fase
 function monsterFor(stage) {
-  if (isBossSt(stage)) return BOSS_KINDS[Math.floor(stage / 10 - 1) % BOSS_KINDS.length];
-  return MONSTER_KINDS[(stage * 3 + 1) % MONSTER_KINDS.length];
+  const w = BESTIARY[worldOf(stage) % BESTIARY.length];
+  return isBossSt(stage) ? w.boss : w.monsters[Math.floor(Math.random() * w.monsters.length)];
 }
 
 // ======================================================================== SOM
@@ -665,7 +702,43 @@ function loadAssets(cb) {
     IMG[n] = im;
   });
 }
-function spr(n) { return IMG[n]; }
+// sprite recolorido ("base|matiz|saturação|brilho"): gerado uma vez e guardado
+const VARIANTS = {};
+function variantSprite(key) {
+  if (VARIANTS[key] !== undefined) return VARIANTS[key];
+  const [base, h, sat, bri] = key.split('|');
+  const im = IMG[base];
+  if (!im || !im.complete || !im.naturalWidth) return undefined;      // ainda carregando: tenta no próximo quadro
+  let out = im;
+  try {
+    const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0);
+    const id = c2.getImageData(0, 0, cv.width, cv.height), d = id.data;
+    const dh = (+h) / 360, ds = +sat, db = +bri;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, dl = mx - mn;
+      let hh = 0, ss = 0;
+      if (dl > 0) {
+        ss = l0 > 0.5 ? dl / (2 - mx - mn) : dl / (mx + mn);
+        hh = mx === r ? (g - b) / dl + (g < b ? 6 : 0) : (mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4);
+        hh /= 6;
+      }
+      hh = (hh + dh + 1) % 1; if (hh < 0) hh += 1;
+      ss = Math.min(1, ss * ds); const l = Math.min(1, l0 * db);
+      const q = l < 0.5 ? l * (1 + ss) : l + ss - l * ss, p = 2 * l - q;
+      const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : (t < 0.5 ? q : (t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p)); };
+      d[i] = ss === 0 ? l * 255 : f(hh + 1 / 3) * 255; d[i + 1] = ss === 0 ? l * 255 : f(hh) * 255; d[i + 2] = ss === 0 ? l * 255 : f(hh - 1 / 3) * 255;
+    }
+    c2.putImageData(id, 0, 0);
+    cv.complete = true; cv.naturalWidth = cv.width;
+    out = cv;
+  } catch (e) { out = im; }          // canvas "sujo" (arquivos locais separados): usa o sprite original
+  VARIANTS[key] = out;
+  return out;
+}
+function spr(n) { return n && n.indexOf('|') > 0 ? variantSprite(n) : IMG[n]; }
 
 // --------------------------------------------------------------- cenário
 // mesma ordem de WORLDS (core.js): um fundo para cada um dos 8 mundos
@@ -1074,7 +1147,7 @@ const LAND_AT = 0.3;           // fração da entrada em que o chefe encosta no 
 function spawnEnemy(farm) {
   const st = G.stage;
   const boss = isBossSt(st) && !farm;
-  const m = boss ? monsterFor(st) : monsterFor(1 + Math.floor(Math.random() * Math.max(1, st)));
+  const m = boss ? monsterFor(st) : monsterFor(st - (isBossSt(st) ? 1 : 0));   // monstro comum do mundo da fase
   // tipos de monstro comum (só a aparência e o HP mudam; ouro acompanha o HP, então
   // a média continua a mesma). O tesouro dá muito ouro mas foge e NÃO avança a fase.
   let type = 'normal', hpMul = 1, gMul = 1, label = null, life;

@@ -63,6 +63,7 @@ champions-reborn/
 └── documentacao/
     ├── BALANCEAMENTO.md
     ├── COMO_EDITAR.md
+    ├── ARTE_MONSTROS.md
     └── CHANGELOG.md
 ```
 

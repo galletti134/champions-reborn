@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 1.6 — monstros e chefes de cada mundo
+
+- Cada um dos 8 mundos tem **4 monstros próprios e um chefe próprio**, com nome e cores do mundo
+  (ex.: Goblin Congelado, Golem de Gelo e Dragão de Gelo no mundo 3). Antes, os monstros eram
+  sorteados entre 4 iguais em qualquer mundo, e farmar no chefe podia sortear um chefe.
+- A arte é recolorida a partir dos sprites que já existem (feito no carregamento, sem arquivos novos).
+  `documentacao/ARTE_MONSTROS.md` explica como trocar por arte nova e sugere os monstros de cada mundo.
+- Depois do mundo 8 o bestiário recomeça.
+- Balanceamento: sem mudança.
+
 ## 1.5 — perfis, backup e app instalável
 
 - **Tela de login (perfis locais):** até 4 perfis por aparelho, cada um com nome, herói de avatar e

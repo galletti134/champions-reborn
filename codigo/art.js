@@ -21,7 +21,43 @@ function loadAssets(cb) {
     IMG[n] = im;
   });
 }
-function spr(n) { return IMG[n]; }
+// sprite recolorido ("base|matiz|saturação|brilho"): gerado uma vez e guardado
+const VARIANTS = {};
+function variantSprite(key) {
+  if (VARIANTS[key] !== undefined) return VARIANTS[key];
+  const [base, h, sat, bri] = key.split('|');
+  const im = IMG[base];
+  if (!im || !im.complete || !im.naturalWidth) return undefined;      // ainda carregando: tenta no próximo quadro
+  let out = im;
+  try {
+    const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0);
+    const id = c2.getImageData(0, 0, cv.width, cv.height), d = id.data;
+    const dh = (+h) / 360, ds = +sat, db = +bri;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, dl = mx - mn;
+      let hh = 0, ss = 0;
+      if (dl > 0) {
+        ss = l0 > 0.5 ? dl / (2 - mx - mn) : dl / (mx + mn);
+        hh = mx === r ? (g - b) / dl + (g < b ? 6 : 0) : (mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4);
+        hh /= 6;
+      }
+      hh = (hh + dh + 1) % 1; if (hh < 0) hh += 1;
+      ss = Math.min(1, ss * ds); const l = Math.min(1, l0 * db);
+      const q = l < 0.5 ? l * (1 + ss) : l + ss - l * ss, p = 2 * l - q;
+      const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : (t < 0.5 ? q : (t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p)); };
+      d[i] = ss === 0 ? l * 255 : f(hh + 1 / 3) * 255; d[i + 1] = ss === 0 ? l * 255 : f(hh) * 255; d[i + 2] = ss === 0 ? l * 255 : f(hh - 1 / 3) * 255;
+    }
+    c2.putImageData(id, 0, 0);
+    cv.complete = true; cv.naturalWidth = cv.width;
+    out = cv;
+  } catch (e) { out = im; }          // canvas "sujo" (arquivos locais separados): usa o sprite original
+  VARIANTS[key] = out;
+  return out;
+}
+function spr(n) { return n && n.indexOf('|') > 0 ? variantSprite(n) : IMG[n]; }
 
 // --------------------------------------------------------------- cenário
 // mesma ordem de WORLDS (core.js): um fundo para cada um dos 8 mundos
