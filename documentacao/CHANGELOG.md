@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.3.1 — toque em qualquer lugar
+
+- Tocar em qualquer lugar livre da tela agora bate no inimigo (antes só valia tocar nele).
+  Botões, painéis, botão BOSS e botão de som continuam funcionando normalmente.
+- O ponto tocado ganha um anel e faíscas. Dano por toque e crítico não mudaram.
+
 ## 1.3 — animações, sons e vibração (só visual e áudio; balanceamento igual)
 
 Animações:
