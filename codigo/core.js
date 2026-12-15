@@ -180,7 +180,7 @@ function tapDmg() {
 // valor do próximo nível (para mostrar na tela)
 function tapDmgNext() {
   const cur = tapDmg();
-  return Math.max(cur + 1, Math.round(cur * BAL.tapDmgMul));
+  return Math.round(Math.max(cur + 1, Math.round(cur * BAL.tapDmgMul)) * tapMul());   // já com os bônus (Essência, relíquias, renascimentos)
 }
 const tapCost  = () => Math.ceil(10 * Math.pow(BAL.tapCostMul, G.tapLevel - 1));
 const bossTime = () => BAL.bossTime;

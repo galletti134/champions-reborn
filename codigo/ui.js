@@ -407,7 +407,7 @@ function drawUpgradesPanel(px, py, pw, ph) {
   const critMaxed = critChance() >= BAL.critMax;
   const items = [
     { name: 'ATAQUE', lv: G.tapLevel, cost: tapCost(),
-      desc: clickDamage() + ' por clique  →  ' + tapDmgNext() + ' no próximo', id: 'tap' },
+      desc: fmtDmg(clickDamage()) + ' por clique  →  ' + fmtDmg(tapDmgNext()) + ' no próximo', id: 'tap' },
     { name: 'CRÍTICO', lv: G.critLevel, cost: critCost(),
       desc: critMaxed ? 'MÁXIMO: ' + Math.round(critChance() * 100) + '% de chance, dano x' + BAL.critMult
                       : Math.round(critChance() * 100) + '% de chance, dano x' + BAL.critMult, id: 'crit' }

@@ -5,6 +5,7 @@
 - Cada renascimento dá **+3% de ouro e +3% de dano do toque** (personagem principal), somado ao bônus
   de Essência (`REBIRTH_BONUS` em core.js). Vale também para o ganho offline. Aparece em MAIS > RENASCER.
 - Dano do toque base (7%) e demais valores: sem mudança.
+- **Correção:** em MELHORIAS o "→ no próximo" do ATAQUE ignorava os bônus (Essência, relíquias, renascimentos) e mostrava um valor menor que o atual (ex.: 24 → 18). Agora mostra o dano real do próximo nível.
 
 ## 1.6 — monstros e chefes de cada mundo
 
