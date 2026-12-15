@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a1028">
+<title>Champions Reborn — RPG Clicker</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #07040d;
+    font-family: "Trebuchet MS", "DejaVu Sans", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none;
+  }
+  #wrap {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 40%, #1b1030 0%, #07040d 70%);
+  }
+  #game {
+    display: block;
+    box-shadow: 0 0 60px rgba(120, 60, 200, 0.25);
+    cursor: pointer;
+    touch-action: none;
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas></div>
+<script>
+// blindagem: se o contexto do canvas for perdido, recria o canvas
+window.__ctxLost = false;
+</script>
+<script src="core.js"></script>
+<script src="art.js"></script>
+<script src="battle.js"></script>
+<script src="ui.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
