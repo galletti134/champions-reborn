@@ -36,5 +36,5 @@ Marque com `[x]` o que for concluído. Última atualização: v1.6.
 - [x] v1.5 Perfis locais (login), backup por código e app instalável (PWA)
 - [x] v1.6 Monstros e chefes próprios para cada mundo (recoloridos)
 
-- [ ] **Arte das armaduras do herói principal (IA):** regerar as 15 imagens em tamanho maior (1000 px de altura ou mais), sem aura nem fundo; a Suprema (150) está com os pés cortados e a Divina muito clara. Ver `KAEL_TIERS` e `assets/kael-XX.webp`.
+- [ ] **Arte das armaduras do herói principal (IA):** regerar as imagens em tamanho maior (1000 px de altura ou mais), sem aura nem fundo; e recolocar as armaduras Divina (nível 135) e Suprema (150), que foram tiradas do jogo por estarem com baixa qualidade (adicionar no `KAEL_TIERS`). Ver `KAEL_TIERS` e `assets/kael-XX.webp`.
 - [ ] Rever o custo de renascer: na simulação, renascer cedo (fase 31) exige esperas muito longas a partir do 5º renascimento.

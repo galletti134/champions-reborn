@@ -7,7 +7,7 @@
 const IMG = {};
 const SPRITE_LIST = [
   'boss-dragao','boss-rei-goblin','boss-demonio','mon-goblin','mon-esqueleto','mon-orco','mon-golem',
-  'hero-kael','kael-00','kael-01','kael-02','kael-03','kael-04','kael-05','kael-10','kael-15','kael-20','kael-25','kael-30','kael-35','kael-40','kael-45','kael-50','hero-lyra','hero-eldrin','hero-vex','hero-siria','hero-malok',
+  'hero-kael','kael-00','kael-01','kael-02','kael-03','kael-04','kael-05','kael-10','kael-15','kael-20','kael-25','kael-30','kael-35','kael-40','hero-lyra','hero-eldrin','hero-vex','hero-siria','hero-malok',
   'hero-brann','hero-nyx','hero-zara',
   'bg-floresta','bg-deserto','bg-gelo','bg-vulcao','bg-abismo','bg-ruinas','bg-caverna','bg-ceu'
 ];

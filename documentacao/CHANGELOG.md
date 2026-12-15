@@ -4,10 +4,11 @@
 
 - **Armaduras novas (arte feita por você com IA, limpa e ampliada):** o herói principal troca de visual a
   cada **15 níveis do ATAQUE**: roupas, Ferro (15), Real (30), Arcana (45), Sombria (60), Celestial (75),
-  Lendária (90), Glacial (105), Demoníaca (120), Divina (135) e Suprema (150). Com as roupas simples
+  Lendária (90), Glacial (105) e Demoníaca (120, a última por enquanto; as armaduras Divina e Suprema foram
+  deixadas de fora até serem geradas de novo em melhor qualidade). Com as roupas simples
   (níveis 1 a 14), os renascimentos 1 a 4 trocam a aura (verde, azul, roxa, dourada). Ao renascer o ATAQUE
   volta ao nível 1, então a armadura recomeça. Só visual; lista em `KAEL_TIERS` (core.js), imagens em
-  `codigo/assets/kael-XX.webp` (15 arquivos). Ao ganhar uma armadura aparece "NOVA ARMADURA!".
+  `codigo/assets/kael-XX.webp` (13 arquivos). Ao ganhar uma armadura aparece "NOVA ARMADURA!".
 - Substitui as estrelas ★ do herói principal e a armadura por código da primeira versão.
 - **Custo para renascer:** 3 milhões de ouro no 1º renascimento, ×1,2 a cada um (`REBIRTH_COST` em core.js;
   na simulação, ×1,5 era pesado demais para quem renasce cedo). Aparece na tela e no botão, que fica

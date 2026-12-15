@@ -376,9 +376,7 @@ const KAEL_TIERS = [
   { lv: 75,  key: '25', name: 'Armadura Celestial' },
   { lv: 90,  key: '30', name: 'Armadura Lendária' },
   { lv: 105, key: '35', name: 'Armadura Glacial' },
-  { lv: 120, key: '40', name: 'Armadura Demoníaca' },
-  { lv: 135, key: '45', name: 'Armadura Divina' },
-  { lv: 150, key: '50', name: 'Armadura Suprema' }
+  { lv: 120, key: '40', name: 'Armadura Demoníaca' }
 ];
 const KAEL_AURAS = ['Aura verde', 'Aura azul', 'Aura roxa', 'Aura dourada'];
 const kaelTierAt = lv => Math.min(KAEL_TIERS.length - 1, Math.floor(Math.max(0, lv) / 15));
