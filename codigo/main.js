@@ -98,6 +98,7 @@ function handleTap(gx, gy) {
     const b = BOTTOM_BTNS[bi];
     ui.press = { i: bi, age: 0 }; sfx('click');
     ui.panel = ui.panel === b.id ? null : b.id;      // abre / fecha o painel do botão
+    ui.mapSel = 0;
     return;
   }
 
@@ -109,7 +110,10 @@ function handleTap(gx, gy) {
       else if (hit.type === 'upgrade') tryUpgrade(hit.id);
       else if (hit.type === 'tab') { ui.tab = hit.id; ui.rebirthConfirm = 0; sfx('click'); }
       else if (hit.type === 'rebirth') tryRebirth();
-      else if (hit.type === 'world') { if (hit.num === worldNumber(viewStage())) { if (battle.farmAt) backToProgress(); } else if (hit.num === worldNumber(G.stage) && battle.farmAt) backToProgress(); else startFarm(hit.num); }
+      else if (hit.type === 'world') { ui.mapSel = hit.num; sfx('click'); }
+      else if (hit.type === 'mapback') { ui.mapSel = 0; sfx('click'); }
+      else if (hit.type === 'fstage') startFarm(hit.st);
+      else if (hit.type === 'avanco') backToProgress();
       else if (hit.type === 'prof') profAction(hit.id);
       return;
     }

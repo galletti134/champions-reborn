@@ -255,16 +255,15 @@ function spawnEnemy(farm) {
 }
 
 // O jogador aperta o botão BOSS: só faz sentido no fim do mundo
-// farmar num mundo anterior (os monstros dão o ouro da fase 9 daquele mundo) e voltar ao avanço
-function startFarm(num) {
-  const st = num * 10 - 1;
-  if (num >= worldNumber(G.stage)) return;
-  battle.farmAt = st; ui.panel = null;
+// farmar uma fase já superada (de qualquer mundo, inclusive o atual) e voltar ao avanço
+function startFarm(st) {
+  if (!(st >= 1 && st < G.stage) || isBossSt(st)) return;
+  battle.farmAt = st; ui.panel = null; ui.mapSel = 0;
   battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
   for (const k in allyStates) delete allyStates[k];
   battle.slide = null; battle.freeze = 0;
   spawnEnemy(true);
-  battle.banner = { title: 'FARMANDO', sub: 'MUNDO ' + num + ' · ' + WORLDS[num - 1].name, color: '#ff9a5a', age: 0, life: 1.8 };
+  battle.banner = { title: 'FARMANDO', sub: 'MUNDO ' + worldNumber(st) + ' · FASE ' + stageInWorld(st) + ' · ' + WORLDS[worldOf(st)].name, color: '#ff9a5a', age: 0, life: 1.8 };
   sfx('world');
 }
 function backToProgress() {

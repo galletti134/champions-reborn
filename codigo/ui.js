@@ -5,6 +5,7 @@
 
 const ui = {
   panel: null,        // 'map' | 'heroes' | 'upgrades' | 'status' | null
+  mapSel: 0,          // no MAPA: número do mundo aberto para escolher a fase (0 = lista de mundos)
   btnFlash: {},
   toast: null,
   toastTimer: 0,
@@ -389,15 +390,49 @@ function drawHeroPanel(px, py, pw, ph) {
   }
 }
 
+// retângulos da tela de escolher a fase (usados para desenhar e para detectar o toque)
+function mapSelRects(px, py, pw) {
+  const gx = px + 20, gw = (pw - 40 - 32) / 3, ch = 124, top = py + 190;
+  const cells = [];
+  for (let i = 0; i < 9; i++) cells.push({ x: gx + (i % 3) * (gw + 16), y: top + Math.floor(i / 3) * (ch + 16), w: gw, h: ch, s: i + 1 });
+  return { back: { x: px + 20, y: py + 84, w: 210, h: 58 }, cells,
+           avanco: { x: px + 20, y: top + 3 * (ch + 16) + 90, w: pw - 40, h: 90 } };
+}
+// no mapa, um mundo é "farmável" se alguma fase dele já foi superada
+const worldFarmable = num => (num - 1) * 10 + 1 < G.stage;
+
 function drawMapPanel(px, py, pw, ph) {
+  const curWorld = worldNumber(G.stage), viewWorld = worldNumber(viewStage());
+  if (ui.mapSel) {                                         // ---- escolher a fase do mundo
+    const num = ui.mapSel, w = WORLDS[num - 1], R = mapSelRects(px, py, pw);
+    ctx.fillStyle = 'rgba(80,60,130,0.8)'; roundRect(ctx, R.back.x, R.back.y, R.back.w, R.back.h, 12); ctx.fill();
+    txt('◀ MUNDOS', R.back.x + R.back.w / 2, R.back.y + 38, 22, '#fff', { align: 'center', weight: 900 });
+    txt(`${num}. ${w.name}`, px + pw / 2, py + 176, 28, '#ffe08a', { align: 'center', weight: 900 });
+    for (const c of R.cells) {
+      const st = (num - 1) * 10 + c.s, ok = st < G.stage, on = battle.farmAt === st;
+      ctx.fillStyle = on ? 'rgba(150,90,30,0.85)' : (ok ? 'rgba(70,52,115,0.75)' : 'rgba(28,20,40,0.6)');
+      roundRect(ctx, c.x, c.y, c.w, c.h, 14); ctx.fill();
+      ctx.strokeStyle = on ? '#ffd24a' : (ok ? '#8a6ad8' : '#3a2f52'); ctx.lineWidth = on ? 3 : 2; ctx.stroke();
+      txt((ok ? '' : '🔒 ') + 'FASE ' + c.s, c.x + c.w / 2, c.y + 50, 28, ok ? '#fff' : '#6a5a82', { align: 'center', weight: 900 });
+      txt(ok ? (on ? 'FARMANDO' : '◈ ' + fmt(killGold(1, st)) + ' por monstro') : 'ainda não superada', c.x + c.w / 2, c.y + 90, 16,
+          on ? '#ffd24a' : (ok ? '#ffd98a' : '#6a5a82'), { align: 'center', weight: 700 });
+    }
+    txt('Toque numa fase superada para farmar nela.', px + pw / 2, R.cells[8].y + R.cells[8].h + 48, 16, '#b8a8d0', { align: 'center' });
+    if (battle.farmAt) {
+      const a = R.avanco;
+      ctx.fillStyle = 'rgba(90,60,220,0.85)'; roundRect(ctx, a.x, a.y, a.w, a.h, 16); ctx.fill();
+      ctx.strokeStyle = '#d8c8ff'; ctx.lineWidth = 3; ctx.stroke();
+      txt('VOLTAR AO AVANÇO · mundo ' + curWorld + ' fase ' + stageInWorld(G.stage), a.x + a.w / 2, a.y + 56, 26, '#fff', { align: 'center', weight: 900 });
+    }
+    return;
+  }
   let y = py + 92;
   const rowH = 62;
-  const curWorld = worldNumber(G.stage), viewWorld = worldNumber(viewStage());
   for (let i = 0; i < WORLDS.length; i++) {
     const w = WORLDS[i], num = i + 1;
     const unlocked = num <= (G.maxWorld || 1);
     const isHere = num === viewWorld;                       // o mundo que está na tela
-    const canFarm = num < curWorld;                         // mundos anteriores: dá para voltar e farmar
+    const canFarm = worldFarmable(num);                     // alguma fase já superada: dá para escolher e farmar
     ctx.fillStyle = isHere ? 'rgba(120,90,40,0.72)' : (unlocked ? 'rgba(60,44,95,0.55)' : 'rgba(28,20,40,0.55)');
     roundRect(ctx, px + 20, y, pw - 40, rowH - 10, 12); ctx.fill();
     if (isHere) { ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.stroke(); }
@@ -406,9 +441,9 @@ function drawMapPanel(px, py, pw, ph) {
     txt((unlocked ? '' : '🔒 ') + num + '. ' + w.name, px + 40, y + 26, 19,
         isHere ? '#ffe08a' : (unlocked ? '#e0d0ff' : '#6a5a82'), { weight: 800 });
     let tag = unlocked ? 'concluído' : 'bloqueado', tagCol = '#8a7aa8';
-    if (isHere && battle.farmAt) { tag = 'FARMANDO AQUI · toque p/ voltar'; tagCol = '#ff9a5a'; }
-    else if (isHere) { tag = 'VOCÊ ESTÁ AQUI'; tagCol = '#ffd24a'; }
-    else if (canFarm) { tag = 'toque para FARMAR'; tagCol = '#c8b0ff'; }
+    if (isHere && battle.farmAt) { tag = 'FARMANDO AQUI · toque p/ escolher'; tagCol = '#ff9a5a'; }
+    else if (isHere) { tag = canFarm ? 'VOCÊ ESTÁ AQUI · toque p/ farmar' : 'VOCÊ ESTÁ AQUI'; tagCol = '#ffd24a'; }
+    else if (canFarm) { tag = 'toque p/ escolher a fase'; tagCol = '#c8b0ff'; }
     txt(tag, px + pw - 60, y + 26, 14, tagCol, { align: 'right', weight: canFarm || isHere ? 800 : 400 });
 
     // faixa de dificuldade
@@ -417,7 +452,7 @@ function drawMapPanel(px, py, pw, ph) {
     y += rowH;
     if (y > py + ph - rowH) break;
   }
-  txt(battle.farmAt ? `Farmando o mundo ${viewWorld}. Seu avanço: mundo ${curWorld}, fase ${stageInWorld(G.stage)}/10` : `Fase atual: ${stageInWorld(G.stage)}/10 do mundo ${curWorld}`,
+  txt(battle.farmAt ? `Farmando: mundo ${viewWorld}, fase ${stageInWorld(viewStage())}. Seu avanço: mundo ${curWorld}, fase ${stageInWorld(G.stage)}/10` : `Fase atual: ${stageInWorld(G.stage)}/10 do mundo ${curWorld}`,
       px + 40, y + 18, 16, '#b8a8d0');
 }
 
@@ -766,12 +801,18 @@ function panelHitTest(mx, my) {
   }
 
   if (ui.panel === 'map') {
+    if (ui.mapSel) {
+      const R = mapSelRects(px, py, pw), inR = r => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+      if (inR(R.back)) return { type: 'mapback' };
+      for (const c of R.cells) if (inR(c)) { const st = (ui.mapSel - 1) * 10 + c.s; return st < G.stage ? { type: 'fstage', st } : { type: 'none' }; }
+      if (battle.farmAt && inR(R.avanco)) return { type: 'avanco' };
+      return { type: 'none' };
+    }
     let y = py + 92; const rowH = 62;
     for (let i = 0; i < WORLDS.length; i++) {
       if (my >= y && my <= y + rowH - 10 && mx >= px + 20 && mx <= px + pw - 20) {
         const num = i + 1;
-        if (num < worldNumber(G.stage) || (battle.farmAt && num === worldNumber(G.stage))) return { type: 'world', num };
-        return { type: 'none' };
+        return worldFarmable(num) ? { type: 'world', num } : { type: 'none' };
       }
       y += rowH; if (y > py + ph - rowH) break;
     }

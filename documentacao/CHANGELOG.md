@@ -9,10 +9,11 @@
 - **Aliados mais fracos:** `BAL.heroDpsFactor` de 0,55 para 0,45 (cerca de −18% de dano).
 - Simulação (jogador ativo): o toque passa de 0% para 9–19% do dano nas fases 30 a 80 (com 4 toques/s; 5–10% com 2 toques/s); o ritmo
   é parecido com o anterior (fase 50 em ~32 min, fase 80 em ~58 min). Ouro dos chefes e crescimento da vida: sem mudança.
-- **Farmar em mundo anterior:** em MAPA, tocar num mundo já passado leva você a farmar lá (monstros da fase 9
-  daquele mundo, ouro daquela fase). Aparece "FARMANDO" no topo e o botão roxo **VOLTAR** (no lugar do BOSS)
-  devolve ao avanço; tocar no mundo atual no mapa também volta. O avanço, o boss e a melhor fase não mudam
-  enquanto você farma. Renascer ou trocar de perfil encerra o farm (`battle.farmAt`, `viewStage()`).
+- **Farmar uma fase já superada:** em MAPA, tocar num mundo abre a lista das fases 1 a 9 dele, com o ouro por
+  monstro de cada uma; as já superadas (inclusive do mundo atual) dão para escolher e as outras ficam
+  bloqueadas. Aparece "FARMANDO" no topo e o botão roxo **VOLTAR** (no lugar do BOSS), ou o botão dentro do
+  mapa, devolve ao avanço. O avanço, o boss e a melhor fase não mudam enquanto você farma. Renascer ou trocar
+  de perfil encerra o farm (`battle.farmAt`, `viewStage()`, `ui.mapSel`).
 - Quem já jogava pode notar os aliados mais fracos e o clique maior; o ritmo geral é parecido.
 
 ## 1.8 — armaduras do herói principal e custo de renascer
