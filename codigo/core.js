@@ -156,7 +156,9 @@ const BAL = {
   critChanceBase: 0.05, critPerLevel: 0.03, critMax: 0.50, critMult: 2,
   critCostBase: 80, critCostMul: 1.30,
   heroDpsFactor: 0.45,          // DPS do herói = 45% do HP da fase em que aparece (era 55%)
-  tapAllyShare: 0.001,          // cada nível do ATAQUE soma 0,1% do DPS dos aliados a cada clique
+  // Toque proporcional ao time: com 'taps' toques por segundo, o toque soma 'share' do DPS dos aliados.
+  // Começa em 2% no nível 1, sobe em linha reta até 10% no nível 40 e depois +0,1% por nível.
+  tapShare: { lv1: 0.02, refLv: 40, ref: 0.10, after: 0.001, taps: 4 },
   heroCostKills: 4              // custo de recrutar = 4 mortes nessa fase
 };
 // dentro do mundo o HP cresce 30%; ao trocar de mundo o HP multiplica
@@ -231,9 +233,14 @@ function clickDamageAvg() {
 
 // dano do clique do jogador — SEM arredondar (a casa decimal importa nos
 // primeiros níveis, senão comprar 3 níveis não muda nada na tela)
-// parte do clique que acompanha os aliados: cresce com o nível do ATAQUE (os bônus de Essência/renascimento
-// já entram no DPS dos aliados; aqui só a relíquia de toque)
-const tapAllyPart = lv => totalDps() * BAL.tapAllyShare * Math.max(0, lv - 1) * relicMul('toque');
+// parte do clique que acompanha os aliados (a Essência/renascimento já entram no DPS dos aliados; aqui só a
+// relíquia de toque). Cada clique = fração do DPS do time dividida pelos toques por segundo de referência.
+function tapShareAt(lv) {
+  const T = BAL.tapShare, l = Math.max(1, lv);
+  if (l >= T.refLv) return T.ref + (l - T.refLv) * T.after;
+  return T.lv1 + (T.ref - T.lv1) * (l - 1) / (T.refLv - 1);
+}
+const tapAllyPart = lv => totalDps() * tapShareAt(lv) / BAL.tapShare.taps * relicMul('toque');
 function clickDamage() { return Math.round(tapDmg() * tapMul() + tapAllyPart(G.tapLevel)); }
 function worldOf(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) % WORLDS.length; }
 function worldNumber(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) + 1; }

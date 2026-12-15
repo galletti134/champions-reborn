@@ -2,11 +2,13 @@
 
 ## 1.9 — o ATAQUE do herói principal passa a valer a pena
 
-- **Toque proporcional:** o clique soma 0,1% do DPS dos aliados por nível do ATAQUE (`BAL.tapAllyShare` em
-  core.js). Antes, melhorar o herói principal quase não mudava nada a partir da fase 30.
+- **Toque proporcional ao time:** com 4 toques por segundo, o toque soma uma fração do DPS dos aliados: 2% no
+  nível 1 do ATAQUE, subindo em linha reta até **10% no nível 40**, e depois +0,1% por nível
+  (`BAL.tapShare` em core.js). Cada clique = essa fração ÷ 4. Antes, melhorar o herói principal quase não
+  mudava nada a partir da fase 30.
 - **Aliados mais fracos:** `BAL.heroDpsFactor` de 0,55 para 0,45 (cerca de −18% de dano).
-- Simulação (jogador ativo): o toque passa de 0% para 12–38% do dano nas fases 30 a 80; o ritmo é parecido
-  com o anterior (fase 50 em ~30 min, fase 80 em ~52 min). Ouro dos chefes e crescimento da vida: sem mudança.
+- Simulação (jogador ativo): o toque passa de 0% para 9–19% do dano nas fases 30 a 80 (com 4 toques/s; 5–10% com 2 toques/s); o ritmo
+  é parecido com o anterior (fase 50 em ~32 min, fase 80 em ~58 min). Ouro dos chefes e crescimento da vida: sem mudança.
 - Quem já jogava pode notar os aliados mais fracos e o clique maior; o ritmo geral é parecido.
 
 ## 1.8 — armaduras do herói principal e custo de renascer
