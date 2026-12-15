@@ -553,8 +553,9 @@ function drawRebirthPanel(px, py, pw, ph) {
   let y = py + 104;
   txt(`ESSÊNCIA: ${G.essence}`, px + 36, y + 20, 30, '#ffb0e8', { weight: 900 });
   txt(`bônus atual: +${Math.round(ESSENCE_BONUS * G.essence * 100)}% de dano (toque e aliados)`, px + 36, y + 52, 18, '#e8c8f0');
-  y += 84;
-  y = wrapText('Renascer volta você para a fase 1 sem ouro, melhorias e aliados, mas ganha Essência: cada uma dá +15% de dano para sempre. Relíquias, conquistas e missões ficam.',
+  txt(`${G.rebirths || 0} renascimento(s): +${Math.round(REBIRTH_BONUS * (G.rebirths || 0) * 100)}% de ouro e de toque`, px + 36, y + 76, 18, '#ffd98a');
+  y += 100;
+  y = wrapText('Renascer volta você para a fase 1 sem ouro, melhorias e aliados, mas ganha Essência: cada uma dá +15% de dano para sempre. Cada renascimento também dá +3% de ouro e de dano do toque. Relíquias, conquistas e missões ficam.',
                px + 36, y + 10, pw - 100, 18, '#d8c8f0', 26) + 10;
   y = wrapText('Você ganha Essência pelos mundos completos nesta rodada, depois do 3º mundo (fase 31 em diante).',
                px + 36, y + 10, pw - 100, 17, '#a898c0', 24) + 16;

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.7 — bônus por renascimento
+
+- Cada renascimento dá **+3% de ouro e +3% de dano do toque** (personagem principal), somado ao bônus
+  de Essência (`REBIRTH_BONUS` em core.js). Vale também para o ganho offline. Aparece em MAIS > RENASCER.
+- Dano do toque base (7%) e demais valores: sem mudança.
+
 ## 1.6 — monstros e chefes de cada mundo
 
 - Cada um dos 8 mundos tem **4 monstros próprios e um chefe próprio**, com nome e cores do mundo
