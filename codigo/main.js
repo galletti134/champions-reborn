@@ -21,7 +21,7 @@ function tryBuyHero(id) {
   const d = HERO_DEFS.find(x => x.id === id);
   const st = G.heroes[id];
   if (d.isMain) { ui.panel = 'upgrades'; return; }   // leva para o painel de melhorias
-  const cost = st.unlocked ? heroCost(id) : heroBaseCost(id);
+  const cost = st.unlocked ? heroCost(id) : heroBuyCost(id);
   if (G.gold < cost) { toast('FALTAM ' + fmt(cost - G.gold) + ' DE OURO'); sfx('fail'); return; }
   G.gold -= cost; sfx('buy');
   if (!st.unlocked) { st.unlocked = true; st.level = 1; toast(d.name + ' ENTROU NO TIME!'); }

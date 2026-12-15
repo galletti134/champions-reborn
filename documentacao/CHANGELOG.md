@@ -15,6 +15,9 @@
   bloqueadas. Aparece "FARMANDO" no topo e o botão roxo **VOLTAR** (no lugar do BOSS), ou o botão dentro do
   mapa, devolve ao avanço. O avanço, o boss e a melhor fase não mudam enquanto você farma. Renascer ou trocar
   de perfil encerra o farm (`battle.farmAt`, `viewStage()`, `ui.mapSel`).
+- **Aliados mais caros de contratar:** o preço de compra (primeira vez) de cada aliado subiu 60%
+  (`BAL.heroBuyMul` = 1,6, função `heroBuyCost`). O custo de cada melhoria seguinte não mudou. Na simulação a
+  fase 50 sai em ~34 min (era ~28) e a 80 em ~62 min (era ~49).
 - Quem já jogava pode notar os aliados mais fracos e o clique maior; o ritmo geral é parecido.
 
 ## 1.8 — armaduras do herói principal e custo de renascer

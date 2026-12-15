@@ -177,7 +177,7 @@ function canAffordFor(id) {
     for (const d of HERO_DEFS) {
       if (d.isMain) continue;
       const st = G.heroes[d.id];
-      if (G.gold >= (st.unlocked ? heroCost(d.id) : heroBaseCost(d.id))) return true;
+      if (G.gold >= (st.unlocked ? heroCost(d.id) : heroBuyCost(d.id))) return true;
     }
   }
   return false;
@@ -350,7 +350,7 @@ function drawHeroPanel(px, py, pw, ph) {
       continue;
     }
 
-    const cost = st.unlocked ? heroCost(d.id) : heroBaseCost(d.id);
+    const cost = st.unlocked ? heroCost(d.id) : heroBuyCost(d.id);
     const afford = G.gold >= cost;
     // linha (o principal ganha destaque dourado)
     ctx.fillStyle = st.unlocked ? 'rgba(70,50,110,0.5)' : 'rgba(40,28,60,0.5)';

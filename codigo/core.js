@@ -159,7 +159,8 @@ const BAL = {
   // Toque proporcional ao time: com 'taps' toques por segundo, o toque soma 'share' do DPS dos aliados.
   // Começa em 5% no nível 1, sobe em linha reta até 25% no nível 40 e depois +0,25% por nível.
   tapShare: { lv1: 0.05, refLv: 40, ref: 0.25, after: 0.0025, taps: 4 },
-  heroCostKills: 4              // custo de recrutar = 4 mortes nessa fase
+  heroCostKills: 4,             // base do custo = 4 mortes nessa fase (as melhorias partem daqui e não mudam)
+  heroBuyMul: 1.6               // preço de COMPRA (desbloqueio) do aliado = 160% da base (+60%)
 };
 // dentro do mundo o HP cresce 30%; ao trocar de mundo o HP multiplica
 const worldLevel = st => Math.floor((st - 1) / STAGES_PER_WORLD);  // nao da a volta
@@ -208,6 +209,8 @@ function heroDps(id) {
   const d = HERO_DEFS.find(x => x.id === id), lv = G.heroes[id].level;
   return lv <= 0 ? 0 : heroBaseDps(id) * Math.pow(d.dpsMul, lv - 1) * allyMul();
 }
+// preço para contratar o aliado (só a primeira compra; as melhorias seguem heroCost)
+const heroBuyCost = id => Math.ceil(heroBaseCost(id) * BAL.heroBuyMul);
 function heroCost(id) {
   const d = HERO_DEFS.find(x => x.id === id), lv = G.heroes[id].level;
   return Math.ceil(heroBaseCost(id) * Math.pow(d.costMul, lv));
