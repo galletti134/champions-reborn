@@ -12,7 +12,9 @@ const ui = {
   hoverBtn: -1,
   tab: 'status',       // aba do painel MAIS: status | relics | missions | rebirth
   rebirthConfirm: 0,
-  offline: null        // { secs, gold } enquanto o aviso de ganho offline está aberto
+  offline: null,       // { secs, gold } enquanto o aviso de ganho offline está aberto
+  login: true,         // tela de escolha de perfil (começa aberta)
+  modalOpen: false
 };
 
 const BOTTOM_BTNS = [
@@ -436,7 +438,7 @@ function drawUpgradesPanel(px, py, pw, ph) {
 
 const TABS = [
   { id: 'status', label: 'STATUS' }, { id: 'relics', label: 'RELÍQUIAS' },
-  { id: 'missions', label: 'MISSÕES' }, { id: 'rebirth', label: 'RENASCER' }
+  { id: 'missions', label: 'MISSÕES' }, { id: 'rebirth', label: 'RENASCER' }, { id: 'profile', label: 'PERFIL' }
 ];
 function drawTabs(px, py, pw) {
   const tw = (pw - 24) / TABS.length;
@@ -445,7 +447,7 @@ function drawTabs(px, py, pw) {
     ctx.fillStyle = on ? '#5a3f8a' : '#2a1c40';
     roundRect(ctx, x + 3, py + 16, tw - 6, 54, 12); ctx.fill();
     ctx.strokeStyle = on ? '#c8a8ff' : '#4a3868'; ctx.lineWidth = 2; ctx.stroke();
-    txt(t.label, x + tw / 2, py + 52, 19, on ? '#ffffff' : '#a898c0', { align: 'center', weight: 900 });
+    txt(t.label, x + tw / 2, py + 51, 16, on ? '#ffffff' : '#a898c0', { align: 'center', weight: 900 });
   });
 }
 
@@ -453,6 +455,7 @@ function drawStatusPanel(px, py, pw, ph) {
   if (ui.tab === 'relics') return drawRelicsPanel(px, py, pw, ph);
   if (ui.tab === 'missions') return drawMissionsPanel(px, py, pw, ph);
   if (ui.tab === 'rebirth') return drawRebirthPanel(px, py, pw, ph);
+  if (ui.tab === 'profile') return drawProfilePanel(px, py, pw, ph);
   const unlocked = HERO_DEFS.filter(d => !d.isMain && G.heroes[d.id].unlocked).length;
   const total = HERO_DEFS.filter(d => !d.isMain).length;
   const rows = [
@@ -571,6 +574,116 @@ function drawRebirthPanel(px, py, pw, ph) {
       bx + bw / 2, by + 58, conf ? 26 : 32, ok ? '#fff' : '#7a6a8a', { align: 'center', weight: 900 });
 }
 
+// ------------------------------------------------------------------ perfil
+const PROF_BTNS = [];
+function installState() {
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+  return standalone ? 'installed' : (window.__installPrompt ? 'can' : 'manual');
+}
+function drawProfilePanel(px, py, pw, ph) {
+  PROF_BTNS.length = 0;
+  const pr = profActive();
+  let y = py + 104;
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 130, 16); ctx.fill();
+  drawAvatar(pr.avatar, px + 100, y + 65, 46);
+  txt(pr.name, px + 170, y + 62, 38, '#ffe08a', { weight: 900 });
+  txt('Perfil neste aparelho · Melhor fase ' + G.bestStage, px + 170, y + 98, 17, '#b8a8d0');
+  y += 156;
+  const btn = (id, label, sub, col, enabled) => {
+    const b = { id, x: px + 30, y, w: pw - 60, h: 92 };
+    if (enabled !== false) PROF_BTNS.push(b);
+    ctx.fillStyle = enabled === false ? '#2a1f38' : col; roundRect(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill();
+    ctx.strokeStyle = enabled === false ? '#4a3a5a' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.stroke();
+    txt(label, b.x + b.w / 2, b.y + 40, 26, enabled === false ? '#7a6a8a' : '#fff', { align: 'center', weight: 900 });
+    txt(sub, b.x + b.w / 2, b.y + 68, 15, enabled === false ? '#6a5a7a' : 'rgba(255,255,255,0.75)', { align: 'center' });
+    y += 108;
+  };
+  btn('switch', 'TROCAR DE PERFIL', 'volta para a tela de escolha de perfil', '#3a2a8a');
+  btn('export', 'EXPORTAR PROGRESSO', 'gera um código para guardar ou levar a outro aparelho', '#2a6a8a');
+  btn('import', 'IMPORTAR PROGRESSO', 'cola um código e SUBSTITUI o progresso deste perfil', '#8a5a2a');
+  const ins = installState();
+  btn('install', ins === 'installed' ? 'APP INSTALADO' : 'INSTALAR APP',
+      ins === 'installed' ? 'você já está usando o app' : (ins === 'can' ? 'ícone na tela inicial, tela cheia e funciona sem internet' : 'veja como instalar abaixo'),
+      '#2f8a4a', ins === 'can');
+  if (ins === 'manual') {
+    y = wrapText('iPhone (Safari): botão Compartilhar > "Adicionar à Tela de Início".  Android (Chrome): menu ⋮ > "Instalar app" ou "Adicionar à tela inicial".',
+                 px + 36, y + 6, pw - 100, 15, '#a898c0', 21);
+  }
+  txt('Conta na nuvem (sincronizar entre aparelhos): em breve.', px + 36, y + 22, 15, '#8a7aa8');
+}
+
+// avatar redondo: recorta o topo do sprite do herói
+function drawAvatar(name, cx, cy, r) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = '#1a1028'; ctx.fill(); ctx.clip();
+  const im = spr(name);
+  if (im && im.complete && im.naturalWidth) {
+    const sw = im.width * 0.72, sx = (im.width - sw) / 2, sy = im.height * 0.02;
+    ctx.drawImage(im, sx, sy, sw, sw, cx - r, cy - r, r * 2, r * 2);
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 4; ctx.stroke();
+}
+
+// ------------------------------------------------------------ tela de login
+const LOGIN = { hits: [] };
+function drawLogin() {
+  const t = performance.now() / 1000;
+  ctx.fillStyle = '#07040d'; ctx.fillRect(0, 0, W, H);
+  drawScene(0, t);
+  ctx.fillStyle = 'rgba(7,4,13,0.66)'; ctx.fillRect(0, 0, W, H);
+  // heróis ao fundo
+  ['hero-lyra', 'hero-eldrin', 'hero-kael', 'hero-siria', 'hero-vex'].forEach((n, i) => {
+    ctx.globalAlpha = 0.9;
+    drawHeroSprite(n, 130 + i * 160, 1600, i === 2 ? 470 : 400, { t });
+  });
+  ctx.globalAlpha = 1;
+  txt('CHAMPIONS', W / 2, 215, 92, '#e8dcff', { align: 'center', weight: 900, stroke: '#1a0a2a', strokeSize: 16 });
+  txt('REBORN', W / 2, 335, 128, '#ffd24a', { align: 'center', weight: 900, stroke: '#3a2000', strokeSize: 20 });
+  txt('ESCOLHA SEU PERFIL', W / 2, 440, 34, '#c8b8e8', { align: 'center', weight: 800, stroke: '#0a0514', strokeSize: 7 });
+
+  LOGIN.hits.length = 0;
+  const list = Prof.data ? Prof.data.list : [];
+  for (let i = 0; i < MAX_PROFILES; i++) {
+    const x = 60, y = 490 + i * 168, w = 780, h = 148;
+    const p = list[i];
+    if (!p && i !== list.length) continue;
+    if (p) {
+      const sm = profSummary(p.id), last = p.id === Prof.data.active;
+      ctx.fillStyle = 'rgba(30,18,52,0.92)'; roundRect(ctx, x, y, w, h, 24); ctx.fill();
+      ctx.strokeStyle = last ? '#ffd24a' : '#6a4a98'; ctx.lineWidth = last ? 6 : 4; ctx.stroke();
+      drawAvatar(p.avatar, x + 90, y + h / 2, 56);
+      txt(p.name, x + 175, y + 62, 46, '#fff', { weight: 900 });
+      txt(sm ? `Fase ${sm.stage} · Mundo ${sm.world}` + (sm.essence ? ` · Essência ${sm.essence}` : '') : 'Perfil novo',
+          x + 175, y + 106, 24, '#b8a8d0', { weight: 700 });
+      if (last) txt('ÚLTIMO', x + w - 110, y + 44, 20, '#ffd24a', { align: 'center', weight: 900 });
+      txt('ENTRAR ▶', x + w - 110, y + 100, 26, '#9ae0a8', { align: 'center', weight: 900 });
+      txt('✕', x + w - 36, y + 38, 30, '#8a7aa8', { align: 'center', weight: 900 });
+      LOGIN.hits.push({ kind: 'del', id: p.id, name: p.name, x: x + w - 80, y, w: 80, h: 70 });
+      LOGIN.hits.push({ kind: 'enter', id: p.id, x, y, w, h });
+    } else {
+      ctx.fillStyle = 'rgba(30,18,52,0.6)'; roundRect(ctx, x, y, w, h, 24); ctx.fill();
+      ctx.setLineDash([16, 12]); ctx.strokeStyle = '#6a4a98'; ctx.lineWidth = 4; ctx.stroke(); ctx.setLineDash([]);
+      txt('+  NOVO PERFIL', x + w / 2, y + 92, 42, '#c8b8e8', { align: 'center', weight: 900 });
+      LOGIN.hits.push({ kind: 'new', x, y, w, h });
+    }
+  }
+  const iy = 490 + MAX_PROFILES * 168 + 10;
+  ctx.fillStyle = 'rgba(40,30,70,0.9)'; roundRect(ctx, 200, iy, 500, 84, 20); ctx.fill();
+  ctx.strokeStyle = '#8a5a2a'; ctx.lineWidth = 3; ctx.stroke();
+  txt('IMPORTAR PROGRESSO', W / 2, iy + 54, 30, '#ffc890', { align: 'center', weight: 900 });
+  LOGIN.hits.push({ kind: 'import', x: 200, y: iy, w: 500, h: 84 });
+  txt('Seus perfis ficam salvos neste aparelho', W / 2, H - 24, 20, '#8a7aa8', { align: 'center' });
+}
+function loginHit(gx, gy) {
+  for (let i = LOGIN.hits.length - 1; i >= 0; i--) {     // botões de apagar vêm antes dos cartões
+    const h = LOGIN.hits[i];
+    if (h.kind === 'del' && gx >= h.x && gx <= h.x + h.w && gy >= h.y && gy <= h.y + h.h) return h;
+  }
+  for (const h of LOGIN.hits) if (h.kind !== 'del' && gx >= h.x && gx <= h.x + h.w && gy >= h.y && gy <= h.y + h.h) return h;
+  return null;
+}
+
 // -------------------------------------------------- aviso de ganho offline
 function drawOfflineModal() {
   const o = ui.offline; if (!o) return;
@@ -611,6 +724,9 @@ function panelHitTest(mx, my) {
       const tw = (pw - 24) / TABS.length;
       const i = Math.floor((mx - px - 12) / tw);
       if (i >= 0 && i < TABS.length) return { type: 'tab', id: TABS[i].id };
+    }
+    if (ui.tab === 'profile') {
+      for (const b of PROF_BTNS) if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return { type: 'prof', id: b.id };
     }
     if (ui.tab === 'rebirth') {
       const b = REBIRTH_BTN;

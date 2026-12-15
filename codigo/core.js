@@ -235,14 +235,85 @@ function worldOf(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) % WO
 function worldNumber(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) + 1; }
 function stageInWorld(stage) { return ((stage - 1) % STAGES_PER_WORLD) + 1; }
 
+// ------------------------------------------------------------------ perfis
+// Perfis locais (até 4 por aparelho). O perfil 'p0' usa a chave de save antiga, então quem já
+// jogava continua com o progresso. Não há servidor: é "login" local + código de backup.
+const PROFILE_KEY = 'cr_profiles', MAX_PROFILES = 4;
+const Prof = { data: null };
+const AVATARS = ['hero-kael', 'hero-lyra', 'hero-eldrin', 'hero-vex', 'hero-siria', 'hero-malok', 'hero-brann', 'hero-nyx', 'hero-zara'];
+const saveKeyFor = id => id === 'p0' ? SAVE_KEY : SAVE_KEY + '_' + id;
+function profSave() { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(Prof.data)); } catch (e) {} }
+function profLoad() {
+  try {
+    const r = JSON.parse(localStorage.getItem(PROFILE_KEY));
+    if (r && Array.isArray(r.list) && r.list.length && r.list.every(p => p && typeof p.id === 'string')) { Prof.data = r; return; }
+  } catch (e) {}
+  Prof.data = { active: 'p0', n: 1, list: [{ id: 'p0', name: 'JOGADOR', avatar: 'hero-kael' }] };
+  profSave();
+}
+const profActive = () => Prof.data.list.find(p => p.id === Prof.data.active) || Prof.data.list[0];
+const cleanName = n => (String(n || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 12) || 'JOGADOR').toUpperCase();
+function profNew(name, avatar) {
+  if (Prof.data.list.length >= MAX_PROFILES) return null;
+  let id; do { id = 'p' + (Prof.data.n++); } while (Prof.data.list.some(p => p.id === id));
+  const p = { id, name: cleanName(name), avatar: AVATARS.includes(avatar) ? avatar : 'hero-kael' };
+  Prof.data.list.push(p); profSave();
+  return p;
+}
+function profDelete(id) {
+  try { localStorage.removeItem(saveKeyFor(id)); } catch (e) {}
+  Prof.data.list = Prof.data.list.filter(p => p.id !== id);
+  if (!Prof.data.list.length) { Prof.data.list.push({ id: 'p' + (Prof.data.n++), name: 'JOGADOR', avatar: 'hero-kael' }); }
+  if (Prof.data.active === id) Prof.data.active = Prof.data.list[0].id;
+  profSave();
+}
+// resumo mostrado no cartão do perfil
+function profSummary(id) {
+  try {
+    const r = localStorage.getItem(saveKeyFor(id));
+    if (!r) return null;
+    const s = JSON.parse(r);
+    return { stage: s.bestStage || 1, world: Math.floor(((s.bestStage || 1) - 1) / STAGES_PER_WORLD) + 1, essence: s.essence || 0 };
+  } catch (e) { return null; }
+}
+
+// ---- código de backup: "CR1-<base64 do json>-<verificação>"
+function codeHash(str) { let h = 2166136261 >>> 0; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+function exportCode() {
+  const json = JSON.stringify({ v: 1, name: profActive().name, save: G });
+  const b64 = btoa(unescape(encodeURIComponent(json)));
+  return 'CR1-' + b64 + '-' + codeHash(b64);
+}
+// devolve { name, save } já limpo, ou lança Error com a mensagem para o jogador
+function parseCode(code) {
+  const m = /^CR1-([A-Za-z0-9+/=]+)-([a-z0-9]+)$/.exec(String(code || '').replace(/\s+/g, ''));
+  if (!m) throw new Error('Código inválido. Cole o código completo (começa com CR1-).');
+  if (codeHash(m[1]) !== m[2]) throw new Error('Código corrompido (faltou ou sobrou algum pedaço).');
+  let o;
+  try { o = JSON.parse(decodeURIComponent(escape(atob(m[1])))); } catch (e) { throw new Error('Não consegui ler o código.'); }
+  if (!o || o.v !== 1 || !o.save || typeof o.save !== 'object') throw new Error('Código de outra versão do jogo.');
+  const clean = {};
+  for (const k of Object.keys(G)) {
+    const dv = G[k], sv = o.save[k];
+    if (sv === undefined) continue;
+    if (typeof dv === 'number') { if (typeof sv === 'number' && isFinite(sv) && sv >= 0) clean[k] = sv; }
+    else if (typeof dv === 'boolean') { if (typeof sv === 'boolean') clean[k] = sv; }
+    else if (dv === null || typeof dv === 'object') { if (sv === null || typeof sv === 'object') clean[k] = sv; }
+  }
+  if (!(clean.stage >= 1) || !clean.heroes || typeof clean.heroes !== 'object') throw new Error('O código não tem um progresso válido.');
+  return { name: cleanName(o.name), save: clean };
+}
+
 // --------------------------------------------------------------------- save
 function saveGame() {
+  // só salva depois de entrar em um perfil (senão a tela de login apagaria o save)
+  if (!window.__loaded || window.__noSave) return;
   G.lastSeen = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) {}
+  try { localStorage.setItem(saveKeyFor(Prof.data.active), JSON.stringify(G)); } catch (e) {}
 }
 function loadGame() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(saveKeyFor(Prof.data.active));
     if (!raw) return;
     const s = JSON.parse(raw);
     for (const k of Object.keys(G)) if (s[k] !== undefined) G[k] = s[k];

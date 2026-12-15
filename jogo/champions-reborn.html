@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1a1028">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Champions Reborn">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
 <title>Champions Reborn — RPG Clicker</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -25,6 +31,25 @@
     cursor: pointer;
     touch-action: none;
   }
+  /* janelas (perfil novo, exportar/importar): HTML por cima do canvas, para poder digitar e colar */
+  .cr-ov { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+           background: rgba(6,3,12,0.82); padding: 14px; touch-action: auto; user-select: text; -webkit-user-select: text; }
+  .cr-box { width: min(94vw, 460px); max-height: 92vh; overflow: auto; background: linear-gradient(#2c1a46, #170d26);
+            border: 3px solid #7a5aa8; border-radius: 18px; padding: 18px; color: #e8dcff; }
+  .cr-box h2 { font-size: 22px; margin-bottom: 12px; color: #ffe08a; text-align: center; letter-spacing: 1px; }
+  .cr-box p, .cr-box label { font-size: 15px; color: #c8b8e0; margin-bottom: 8px; display: block; line-height: 1.35; }
+  .cr-box input[type=text], .cr-box textarea { width: 100%; background: #0f0818; color: #fff; border: 2px solid #5a4478;
+            border-radius: 10px; padding: 12px; font-size: 18px; font-family: inherit; margin-bottom: 10px; }
+  .cr-box textarea { font-size: 13px; height: 140px; word-break: break-all; resize: none; }
+  .cr-av { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  .cr-av img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; object-position: 50% 8%;
+               border: 3px solid #4a3868; background: #1a1028; cursor: pointer; }
+  .cr-av img.on { border-color: #ffd24a; box-shadow: 0 0 12px #ffd24a; }
+  .cr-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .cr-bar button { flex: 1; min-width: 110px; padding: 13px 10px; font-size: 16px; font-weight: 900; border: 0; border-radius: 12px;
+                   background: #2f8a4a; color: #fff; cursor: pointer; font-family: inherit; }
+  .cr-bar button.sec { background: #3a2a52; color: #d8c8f0; }
+  .cr-err { color: #ff9a8a; font-size: 14px; min-height: 18px; margin-bottom: 6px; }
 </style>
 </head>
 <body>
@@ -272,14 +297,85 @@ function worldOf(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) % WO
 function worldNumber(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) + 1; }
 function stageInWorld(stage) { return ((stage - 1) % STAGES_PER_WORLD) + 1; }
 
+// ------------------------------------------------------------------ perfis
+// Perfis locais (até 4 por aparelho). O perfil 'p0' usa a chave de save antiga, então quem já
+// jogava continua com o progresso. Não há servidor: é "login" local + código de backup.
+const PROFILE_KEY = 'cr_profiles', MAX_PROFILES = 4;
+const Prof = { data: null };
+const AVATARS = ['hero-kael', 'hero-lyra', 'hero-eldrin', 'hero-vex', 'hero-siria', 'hero-malok', 'hero-brann', 'hero-nyx', 'hero-zara'];
+const saveKeyFor = id => id === 'p0' ? SAVE_KEY : SAVE_KEY + '_' + id;
+function profSave() { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(Prof.data)); } catch (e) {} }
+function profLoad() {
+  try {
+    const r = JSON.parse(localStorage.getItem(PROFILE_KEY));
+    if (r && Array.isArray(r.list) && r.list.length && r.list.every(p => p && typeof p.id === 'string')) { Prof.data = r; return; }
+  } catch (e) {}
+  Prof.data = { active: 'p0', n: 1, list: [{ id: 'p0', name: 'JOGADOR', avatar: 'hero-kael' }] };
+  profSave();
+}
+const profActive = () => Prof.data.list.find(p => p.id === Prof.data.active) || Prof.data.list[0];
+const cleanName = n => (String(n || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 12) || 'JOGADOR').toUpperCase();
+function profNew(name, avatar) {
+  if (Prof.data.list.length >= MAX_PROFILES) return null;
+  let id; do { id = 'p' + (Prof.data.n++); } while (Prof.data.list.some(p => p.id === id));
+  const p = { id, name: cleanName(name), avatar: AVATARS.includes(avatar) ? avatar : 'hero-kael' };
+  Prof.data.list.push(p); profSave();
+  return p;
+}
+function profDelete(id) {
+  try { localStorage.removeItem(saveKeyFor(id)); } catch (e) {}
+  Prof.data.list = Prof.data.list.filter(p => p.id !== id);
+  if (!Prof.data.list.length) { Prof.data.list.push({ id: 'p' + (Prof.data.n++), name: 'JOGADOR', avatar: 'hero-kael' }); }
+  if (Prof.data.active === id) Prof.data.active = Prof.data.list[0].id;
+  profSave();
+}
+// resumo mostrado no cartão do perfil
+function profSummary(id) {
+  try {
+    const r = localStorage.getItem(saveKeyFor(id));
+    if (!r) return null;
+    const s = JSON.parse(r);
+    return { stage: s.bestStage || 1, world: Math.floor(((s.bestStage || 1) - 1) / STAGES_PER_WORLD) + 1, essence: s.essence || 0 };
+  } catch (e) { return null; }
+}
+
+// ---- código de backup: "CR1-<base64 do json>-<verificação>"
+function codeHash(str) { let h = 2166136261 >>> 0; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+function exportCode() {
+  const json = JSON.stringify({ v: 1, name: profActive().name, save: G });
+  const b64 = btoa(unescape(encodeURIComponent(json)));
+  return 'CR1-' + b64 + '-' + codeHash(b64);
+}
+// devolve { name, save } já limpo, ou lança Error com a mensagem para o jogador
+function parseCode(code) {
+  const m = /^CR1-([A-Za-z0-9+/=]+)-([a-z0-9]+)$/.exec(String(code || '').replace(/\s+/g, ''));
+  if (!m) throw new Error('Código inválido. Cole o código completo (começa com CR1-).');
+  if (codeHash(m[1]) !== m[2]) throw new Error('Código corrompido (faltou ou sobrou algum pedaço).');
+  let o;
+  try { o = JSON.parse(decodeURIComponent(escape(atob(m[1])))); } catch (e) { throw new Error('Não consegui ler o código.'); }
+  if (!o || o.v !== 1 || !o.save || typeof o.save !== 'object') throw new Error('Código de outra versão do jogo.');
+  const clean = {};
+  for (const k of Object.keys(G)) {
+    const dv = G[k], sv = o.save[k];
+    if (sv === undefined) continue;
+    if (typeof dv === 'number') { if (typeof sv === 'number' && isFinite(sv) && sv >= 0) clean[k] = sv; }
+    else if (typeof dv === 'boolean') { if (typeof sv === 'boolean') clean[k] = sv; }
+    else if (dv === null || typeof dv === 'object') { if (sv === null || typeof sv === 'object') clean[k] = sv; }
+  }
+  if (!(clean.stage >= 1) || !clean.heroes || typeof clean.heroes !== 'object') throw new Error('O código não tem um progresso válido.');
+  return { name: cleanName(o.name), save: clean };
+}
+
 // --------------------------------------------------------------------- save
 function saveGame() {
+  // só salva depois de entrar em um perfil (senão a tela de login apagaria o save)
+  if (!window.__loaded || window.__noSave) return;
   G.lastSeen = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) {}
+  try { localStorage.setItem(saveKeyFor(Prof.data.active), JSON.stringify(G)); } catch (e) {}
 }
 function loadGame() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(saveKeyFor(Prof.data.active));
     if (!raw) return;
     const s = JSON.parse(raw);
     for (const k of Object.keys(G)) if (s[k] !== undefined) G[k] = s[k];
@@ -1514,7 +1610,9 @@ const ui = {
   hoverBtn: -1,
   tab: 'status',       // aba do painel MAIS: status | relics | missions | rebirth
   rebirthConfirm: 0,
-  offline: null        // { secs, gold } enquanto o aviso de ganho offline está aberto
+  offline: null,       // { secs, gold } enquanto o aviso de ganho offline está aberto
+  login: true,         // tela de escolha de perfil (começa aberta)
+  modalOpen: false
 };
 
 const BOTTOM_BTNS = [
@@ -1938,7 +2036,7 @@ function drawUpgradesPanel(px, py, pw, ph) {
 
 const TABS = [
   { id: 'status', label: 'STATUS' }, { id: 'relics', label: 'RELÍQUIAS' },
-  { id: 'missions', label: 'MISSÕES' }, { id: 'rebirth', label: 'RENASCER' }
+  { id: 'missions', label: 'MISSÕES' }, { id: 'rebirth', label: 'RENASCER' }, { id: 'profile', label: 'PERFIL' }
 ];
 function drawTabs(px, py, pw) {
   const tw = (pw - 24) / TABS.length;
@@ -1947,7 +2045,7 @@ function drawTabs(px, py, pw) {
     ctx.fillStyle = on ? '#5a3f8a' : '#2a1c40';
     roundRect(ctx, x + 3, py + 16, tw - 6, 54, 12); ctx.fill();
     ctx.strokeStyle = on ? '#c8a8ff' : '#4a3868'; ctx.lineWidth = 2; ctx.stroke();
-    txt(t.label, x + tw / 2, py + 52, 19, on ? '#ffffff' : '#a898c0', { align: 'center', weight: 900 });
+    txt(t.label, x + tw / 2, py + 51, 16, on ? '#ffffff' : '#a898c0', { align: 'center', weight: 900 });
   });
 }
 
@@ -1955,6 +2053,7 @@ function drawStatusPanel(px, py, pw, ph) {
   if (ui.tab === 'relics') return drawRelicsPanel(px, py, pw, ph);
   if (ui.tab === 'missions') return drawMissionsPanel(px, py, pw, ph);
   if (ui.tab === 'rebirth') return drawRebirthPanel(px, py, pw, ph);
+  if (ui.tab === 'profile') return drawProfilePanel(px, py, pw, ph);
   const unlocked = HERO_DEFS.filter(d => !d.isMain && G.heroes[d.id].unlocked).length;
   const total = HERO_DEFS.filter(d => !d.isMain).length;
   const rows = [
@@ -2073,6 +2172,116 @@ function drawRebirthPanel(px, py, pw, ph) {
       bx + bw / 2, by + 58, conf ? 26 : 32, ok ? '#fff' : '#7a6a8a', { align: 'center', weight: 900 });
 }
 
+// ------------------------------------------------------------------ perfil
+const PROF_BTNS = [];
+function installState() {
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+  return standalone ? 'installed' : (window.__installPrompt ? 'can' : 'manual');
+}
+function drawProfilePanel(px, py, pw, ph) {
+  PROF_BTNS.length = 0;
+  const pr = profActive();
+  let y = py + 104;
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 130, 16); ctx.fill();
+  drawAvatar(pr.avatar, px + 100, y + 65, 46);
+  txt(pr.name, px + 170, y + 62, 38, '#ffe08a', { weight: 900 });
+  txt('Perfil neste aparelho · Melhor fase ' + G.bestStage, px + 170, y + 98, 17, '#b8a8d0');
+  y += 156;
+  const btn = (id, label, sub, col, enabled) => {
+    const b = { id, x: px + 30, y, w: pw - 60, h: 92 };
+    if (enabled !== false) PROF_BTNS.push(b);
+    ctx.fillStyle = enabled === false ? '#2a1f38' : col; roundRect(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill();
+    ctx.strokeStyle = enabled === false ? '#4a3a5a' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.stroke();
+    txt(label, b.x + b.w / 2, b.y + 40, 26, enabled === false ? '#7a6a8a' : '#fff', { align: 'center', weight: 900 });
+    txt(sub, b.x + b.w / 2, b.y + 68, 15, enabled === false ? '#6a5a7a' : 'rgba(255,255,255,0.75)', { align: 'center' });
+    y += 108;
+  };
+  btn('switch', 'TROCAR DE PERFIL', 'volta para a tela de escolha de perfil', '#3a2a8a');
+  btn('export', 'EXPORTAR PROGRESSO', 'gera um código para guardar ou levar a outro aparelho', '#2a6a8a');
+  btn('import', 'IMPORTAR PROGRESSO', 'cola um código e SUBSTITUI o progresso deste perfil', '#8a5a2a');
+  const ins = installState();
+  btn('install', ins === 'installed' ? 'APP INSTALADO' : 'INSTALAR APP',
+      ins === 'installed' ? 'você já está usando o app' : (ins === 'can' ? 'ícone na tela inicial, tela cheia e funciona sem internet' : 'veja como instalar abaixo'),
+      '#2f8a4a', ins === 'can');
+  if (ins === 'manual') {
+    y = wrapText('iPhone (Safari): botão Compartilhar > "Adicionar à Tela de Início".  Android (Chrome): menu ⋮ > "Instalar app" ou "Adicionar à tela inicial".',
+                 px + 36, y + 6, pw - 100, 15, '#a898c0', 21);
+  }
+  txt('Conta na nuvem (sincronizar entre aparelhos): em breve.', px + 36, y + 22, 15, '#8a7aa8');
+}
+
+// avatar redondo: recorta o topo do sprite do herói
+function drawAvatar(name, cx, cy, r) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = '#1a1028'; ctx.fill(); ctx.clip();
+  const im = spr(name);
+  if (im && im.complete && im.naturalWidth) {
+    const sw = im.width * 0.72, sx = (im.width - sw) / 2, sy = im.height * 0.02;
+    ctx.drawImage(im, sx, sy, sw, sw, cx - r, cy - r, r * 2, r * 2);
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 4; ctx.stroke();
+}
+
+// ------------------------------------------------------------ tela de login
+const LOGIN = { hits: [] };
+function drawLogin() {
+  const t = performance.now() / 1000;
+  ctx.fillStyle = '#07040d'; ctx.fillRect(0, 0, W, H);
+  drawScene(0, t);
+  ctx.fillStyle = 'rgba(7,4,13,0.66)'; ctx.fillRect(0, 0, W, H);
+  // heróis ao fundo
+  ['hero-lyra', 'hero-eldrin', 'hero-kael', 'hero-siria', 'hero-vex'].forEach((n, i) => {
+    ctx.globalAlpha = 0.9;
+    drawHeroSprite(n, 130 + i * 160, 1600, i === 2 ? 470 : 400, { t });
+  });
+  ctx.globalAlpha = 1;
+  txt('CHAMPIONS', W / 2, 215, 92, '#e8dcff', { align: 'center', weight: 900, stroke: '#1a0a2a', strokeSize: 16 });
+  txt('REBORN', W / 2, 335, 128, '#ffd24a', { align: 'center', weight: 900, stroke: '#3a2000', strokeSize: 20 });
+  txt('ESCOLHA SEU PERFIL', W / 2, 440, 34, '#c8b8e8', { align: 'center', weight: 800, stroke: '#0a0514', strokeSize: 7 });
+
+  LOGIN.hits.length = 0;
+  const list = Prof.data ? Prof.data.list : [];
+  for (let i = 0; i < MAX_PROFILES; i++) {
+    const x = 60, y = 490 + i * 168, w = 780, h = 148;
+    const p = list[i];
+    if (!p && i !== list.length) continue;
+    if (p) {
+      const sm = profSummary(p.id), last = p.id === Prof.data.active;
+      ctx.fillStyle = 'rgba(30,18,52,0.92)'; roundRect(ctx, x, y, w, h, 24); ctx.fill();
+      ctx.strokeStyle = last ? '#ffd24a' : '#6a4a98'; ctx.lineWidth = last ? 6 : 4; ctx.stroke();
+      drawAvatar(p.avatar, x + 90, y + h / 2, 56);
+      txt(p.name, x + 175, y + 62, 46, '#fff', { weight: 900 });
+      txt(sm ? `Fase ${sm.stage} · Mundo ${sm.world}` + (sm.essence ? ` · Essência ${sm.essence}` : '') : 'Perfil novo',
+          x + 175, y + 106, 24, '#b8a8d0', { weight: 700 });
+      if (last) txt('ÚLTIMO', x + w - 110, y + 44, 20, '#ffd24a', { align: 'center', weight: 900 });
+      txt('ENTRAR ▶', x + w - 110, y + 100, 26, '#9ae0a8', { align: 'center', weight: 900 });
+      txt('✕', x + w - 36, y + 38, 30, '#8a7aa8', { align: 'center', weight: 900 });
+      LOGIN.hits.push({ kind: 'del', id: p.id, name: p.name, x: x + w - 80, y, w: 80, h: 70 });
+      LOGIN.hits.push({ kind: 'enter', id: p.id, x, y, w, h });
+    } else {
+      ctx.fillStyle = 'rgba(30,18,52,0.6)'; roundRect(ctx, x, y, w, h, 24); ctx.fill();
+      ctx.setLineDash([16, 12]); ctx.strokeStyle = '#6a4a98'; ctx.lineWidth = 4; ctx.stroke(); ctx.setLineDash([]);
+      txt('+  NOVO PERFIL', x + w / 2, y + 92, 42, '#c8b8e8', { align: 'center', weight: 900 });
+      LOGIN.hits.push({ kind: 'new', x, y, w, h });
+    }
+  }
+  const iy = 490 + MAX_PROFILES * 168 + 10;
+  ctx.fillStyle = 'rgba(40,30,70,0.9)'; roundRect(ctx, 200, iy, 500, 84, 20); ctx.fill();
+  ctx.strokeStyle = '#8a5a2a'; ctx.lineWidth = 3; ctx.stroke();
+  txt('IMPORTAR PROGRESSO', W / 2, iy + 54, 30, '#ffc890', { align: 'center', weight: 900 });
+  LOGIN.hits.push({ kind: 'import', x: 200, y: iy, w: 500, h: 84 });
+  txt('Seus perfis ficam salvos neste aparelho', W / 2, H - 24, 20, '#8a7aa8', { align: 'center' });
+}
+function loginHit(gx, gy) {
+  for (let i = LOGIN.hits.length - 1; i >= 0; i--) {     // botões de apagar vêm antes dos cartões
+    const h = LOGIN.hits[i];
+    if (h.kind === 'del' && gx >= h.x && gx <= h.x + h.w && gy >= h.y && gy <= h.y + h.h) return h;
+  }
+  for (const h of LOGIN.hits) if (h.kind !== 'del' && gx >= h.x && gx <= h.x + h.w && gy >= h.y && gy <= h.y + h.h) return h;
+  return null;
+}
+
 // -------------------------------------------------- aviso de ganho offline
 function drawOfflineModal() {
   const o = ui.offline; if (!o) return;
@@ -2113,6 +2322,9 @@ function panelHitTest(mx, my) {
       const tw = (pw - 24) / TABS.length;
       const i = Math.floor((mx - px - 12) / tw);
       if (i >= 0 && i < TABS.length) return { type: 'tab', id: TABS[i].id };
+    }
+    if (ui.tab === 'profile') {
+      for (const b of PROF_BTNS) if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return { type: 'prof', id: b.id };
     }
     if (ui.tab === 'rebirth') {
       const b = REBIRTH_BTN;
@@ -2216,6 +2428,18 @@ function canvasToGame(clientX, clientY) {
 }
 
 function handleTap(gx, gy) {
+  if (ui.modalOpen) return;
+  // tela de login
+  if (ui.login) {
+    const h = loginHit(gx, gy);
+    if (!h) return;
+    sfx('click');
+    if (h.kind === 'enter') enterProfile(h.id);
+    else if (h.kind === 'new') openNewProfile();
+    else if (h.kind === 'import') openImport(true);
+    else if (h.kind === 'del' && confirm('Apagar o perfil ' + h.name + ' e todo o progresso dele?')) profDelete(h.id);
+    return;
+  }
   // aviso de ganho offline: qualquer toque coleta
   if (ui.offline) { G.gold += ui.offline.gold; ui.offline = null; sfx('win'); saveGame(); return; }
 
@@ -2239,6 +2463,7 @@ function handleTap(gx, gy) {
       else if (hit.type === 'upgrade') tryUpgrade(hit.id);
       else if (hit.type === 'tab') { ui.tab = hit.id; ui.rebirthConfirm = 0; sfx('click'); }
       else if (hit.type === 'rebirth') tryRebirth();
+      else if (hit.type === 'prof') profAction(hit.id);
       return;
     }
     // tocar fora fecha
@@ -2285,7 +2510,7 @@ canvas.addEventListener('contextlost', e => { e.preventDefault(); window.__ctxLo
 
 canvas.addEventListener('pointerdown', ev => {
   ev.preventDefault();
-  sndInit();
+  sndInit(); wakeLock();
   const g = canvasToGame(ev.clientX, ev.clientY);
   handleTap(g.x, g.y);
 }, { passive: false });
@@ -2293,7 +2518,9 @@ canvas.addEventListener('pointerdown', ev => {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // atalhos de teclado (debug)
+const DEBUG = /[?&#]debug/.test(location.href);        // atalhos de trapaça só com ?debug na URL
 window.addEventListener('keydown', e => {
+  if (!DEBUG || /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
   if (e.key === 'h') ui.panel = ui.panel === 'heroes' ? null : 'heroes';
   if (e.key === 'u') ui.panel = ui.panel === 'upgrades' ? null : 'upgrades';
   if (e.key === 's') ui.panel = ui.panel === 'status' ? null : 'status';
@@ -2313,6 +2540,10 @@ function frame(now) {
     let dt = (now - lastT) / 1000;
     lastT = now;
     dt = Math.min(dt, 0.05);
+    if (ui.login) {                                  // tela de escolha de perfil: o jogo ainda não começou
+      drawLogin(); drawToast(dt);
+      return;
+    }
 
     acc += dt;
     updateBattle(dt);
@@ -2373,11 +2604,142 @@ function checkOffline() {
 }
 
 // ------------------------------------------------------------- boot
-function boot() {
-  resize();
+// entra no perfil escolhido: carrega o save dele e começa o jogo
+function enterProfile(id) {
+  Prof.data.active = id; profSave();
+  window.__loaded = true;
   loadGame();
   checkOffline();
-  loadAssets(() => { spawnEnemy(); });
+  spawnEnemy();
+  ui.login = false; ui.panel = null;
+  lastT = performance.now();
+}
+
+// ---------------------------------------------------- janelas HTML (digitar / colar)
+function closeModal() { const m = document.getElementById('crmodal'); if (m) m.remove(); ui.modalOpen = false; }
+function openModal(title, build, buttons) {
+  closeModal();
+  const ov = document.createElement('div'); ov.id = 'crmodal'; ov.className = 'cr-ov';
+  const box = document.createElement('div'); box.className = 'cr-box';
+  const h = document.createElement('h2'); h.textContent = title; box.appendChild(h);
+  const body = document.createElement('div'); box.appendChild(body); build(body);
+  const bar = document.createElement('div'); bar.className = 'cr-bar';
+  for (const b of buttons) {
+    const bt = document.createElement('button'); bt.textContent = b.label; if (b.sec) bt.className = 'sec';
+    bt.onclick = () => b.fn(bt, body); bar.appendChild(bt);
+  }
+  box.appendChild(bar); ov.appendChild(box); document.body.appendChild(ov);
+  ui.modalOpen = true;
+  return body;
+}
+const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+
+function openNewProfile() {
+  let avatar = AVATARS[Prof.data.list.length % AVATARS.length];
+  let input;
+  openModal('NOVO PERFIL', body => {
+    body.appendChild(mk('label', 'Nome do jogador (até 12 letras ou números)'));
+    input = mk('input'); input.type = 'text'; input.maxLength = 12; input.placeholder = 'Seu nome'; input.autocomplete = 'off';
+    body.appendChild(input);
+    body.appendChild(mk('label', 'Escolha seu herói'));
+    const row = mk('div', '', 'cr-av');
+    for (const a of AVATARS) {
+      const im = mk('img'); im.src = spr(a) ? spr(a).src : ''; im.alt = a; if (a === avatar) im.className = 'on';
+      im.onclick = () => { avatar = a; [...row.children].forEach(c => c.className = ''); im.className = 'on'; };
+      row.appendChild(im);
+    }
+    body.appendChild(row);
+  }, [
+    { label: 'CRIAR E JOGAR', fn: () => { const p = profNew(input.value, avatar); closeModal(); if (p) enterProfile(p.id); } },
+    { label: 'CANCELAR', sec: true, fn: closeModal }
+  ]);
+  setTimeout(() => input && input.focus(), 50);
+}
+
+function copyText(text, ta) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); return true; } } catch (e) {}
+  try { ta.focus(); ta.select(); return document.execCommand('copy'); } catch (e) { return false; }
+}
+function openExport() {
+  const code = exportCode();
+  openModal('EXPORTAR PROGRESSO', body => {
+    body.appendChild(mk('p', 'Guarde este código (anote, mande para você mesmo). Para jogar em outro aparelho, use IMPORTAR PROGRESSO lá.'));
+    const ta = mk('textarea'); ta.readOnly = true; ta.value = code; ta.id = 'crcode'; body.appendChild(ta);
+    body.appendChild(mk('div', '', 'cr-err'));
+  }, [
+    { label: 'COPIAR', fn: (bt, body) => { const ok = copyText(code, body.querySelector('textarea')); bt.textContent = ok ? 'COPIADO!' : 'SELECIONE E COPIE'; } },
+    { label: 'BAIXAR ARQUIVO', fn: () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+        a.download = 'champions-reborn-' + profActive().name.toLowerCase().replace(/\s+/g, '-') + '.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+    } },
+    { label: 'FECHAR', sec: true, fn: closeModal }
+  ]);
+}
+// fromLogin: cria um perfil novo com o código; senão substitui o perfil atual
+function openImport(fromLogin) {
+  let ta, err;
+  openModal('IMPORTAR PROGRESSO', body => {
+    body.appendChild(mk('p', fromLogin ? 'Cole o código para criar um perfil novo com esse progresso.'
+                                       : 'Cole o código. Atenção: isto SUBSTITUI o progresso do perfil ' + profActive().name + '.'));
+    ta = mk('textarea'); ta.placeholder = 'CR1-...'; body.appendChild(ta);
+    const f = mk('input'); f.type = 'file'; f.accept = '.txt,text/plain'; f.style.marginBottom = '8px';
+    f.onchange = () => { const r = new FileReader(); r.onload = () => { ta.value = String(r.result).trim(); }; if (f.files[0]) r.readAsText(f.files[0]); };
+    body.appendChild(mk('label', 'ou escolha o arquivo .txt salvo')); body.appendChild(f);
+    err = mk('div', '', 'cr-err'); body.appendChild(err);
+  }, [
+    { label: 'IMPORTAR', fn: () => {
+        let data;
+        try { data = parseCode(ta.value); } catch (e) { err.textContent = e.message; return; }
+        data.save.lastSeen = Date.now();                   // sem bônus offline por código antigo
+        if (fromLogin) {
+          const p = profNew(data.name, 'hero-kael');
+          if (!p) { err.textContent = 'Os 4 perfis estão cheios. Apague um primeiro.'; return; }
+          try { localStorage.setItem(saveKeyFor(p.id), JSON.stringify(data.save)); } catch (e) {}
+          closeModal(); enterProfile(p.id);
+        } else {
+          if (!confirm('Substituir o progresso do perfil ' + profActive().name + ' por este código?')) return;
+          try { localStorage.setItem(saveKeyFor(Prof.data.active), JSON.stringify(data.save)); } catch (e) {}
+          window.__noSave = true;                          // o save de saída não pode apagar o importado
+          location.reload();
+        }
+    } },
+    { label: 'CANCELAR', sec: true, fn: closeModal }
+  ]);
+}
+
+function profAction(id) {
+  sfx('click');
+  if (id === 'switch') { saveGame(); window.__noSave = true; location.reload(); }
+  else if (id === 'export') openExport();
+  else if (id === 'import') openImport(false);
+  else if (id === 'install' && window.__installPrompt) {
+    const pr = window.__installPrompt; window.__installPrompt = null;
+    pr.prompt(); pr.userChoice.then(() => {}).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------ app instalável (PWA)
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__installPrompt = e; });
+window.addEventListener('appinstalled', () => { window.__installPrompt = null; toast('APP INSTALADO!'); });
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('../sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'updated') toast('NOVA VERSÃO! FECHE E ABRA O JOGO');
+  });
+}
+// mantém a tela acesa enquanto joga (quando o aparelho permite)
+let __wl = null;
+function wakeLock() {
+  try { if (navigator.wakeLock && !__wl) navigator.wakeLock.request('screen').then(l => { __wl = l; l.addEventListener('release', () => { __wl = null; }); }).catch(() => {}); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeLock(); });
+
+function boot() {
+  profLoad();
+  resize();
+  loadAssets(() => {});
   requestAnimationFrame(frame);
 }
 boot();

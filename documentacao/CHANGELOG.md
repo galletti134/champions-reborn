@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## 1.5 — perfis, backup e app instalável
+
+- **Tela de login (perfis locais):** até 4 perfis por aparelho, cada um com nome, herói de avatar e
+  save próprio. Criar, entrar, apagar (com confirmação) e trocar de perfil em MAIS > PERFIL.
+  O perfil JOGADOR reaproveita o save antigo (`champions_reborn_v3`); os outros usam
+  `champions_reborn_v3_<id>`.
+- **Backup por código:** EXPORTAR gera um código `CR1-...` (copiar ou baixar .txt); IMPORTAR valida
+  o código (formato, verificação e campos) e limpa valores inválidos. Na tela de login cria um perfil
+  novo; dentro do jogo substitui o perfil atual (com confirmação). Importar não dá ganho offline.
+- **App instalável (PWA):** `manifest.webmanifest`, ícones e `sw.js` (service worker). Abre rápido,
+  funciona sem internet depois do primeiro acesso, avisa "NOVA VERSÃO" quando há atualização, trava
+  em retrato e mantém a tela acesa. Botão INSTALAR APP em MAIS > PERFIL (Android) ou dica para iPhone.
+- Atalhos de trapaça (tecla G etc.) agora só funcionam com `?debug` na URL.
+- Não há conta na nuvem: login e salvamento continuam locais.
+
+Balanceamento, fórmulas e economia: sem mudança.
+
 ## 1.4 — progressão e variedade
 
 Novo:

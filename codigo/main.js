@@ -72,6 +72,18 @@ function canvasToGame(clientX, clientY) {
 }
 
 function handleTap(gx, gy) {
+  if (ui.modalOpen) return;
+  // tela de login
+  if (ui.login) {
+    const h = loginHit(gx, gy);
+    if (!h) return;
+    sfx('click');
+    if (h.kind === 'enter') enterProfile(h.id);
+    else if (h.kind === 'new') openNewProfile();
+    else if (h.kind === 'import') openImport(true);
+    else if (h.kind === 'del' && confirm('Apagar o perfil ' + h.name + ' e todo o progresso dele?')) profDelete(h.id);
+    return;
+  }
   // aviso de ganho offline: qualquer toque coleta
   if (ui.offline) { G.gold += ui.offline.gold; ui.offline = null; sfx('win'); saveGame(); return; }
 
@@ -95,6 +107,7 @@ function handleTap(gx, gy) {
       else if (hit.type === 'upgrade') tryUpgrade(hit.id);
       else if (hit.type === 'tab') { ui.tab = hit.id; ui.rebirthConfirm = 0; sfx('click'); }
       else if (hit.type === 'rebirth') tryRebirth();
+      else if (hit.type === 'prof') profAction(hit.id);
       return;
     }
     // tocar fora fecha
@@ -141,7 +154,7 @@ canvas.addEventListener('contextlost', e => { e.preventDefault(); window.__ctxLo
 
 canvas.addEventListener('pointerdown', ev => {
   ev.preventDefault();
-  sndInit();
+  sndInit(); wakeLock();
   const g = canvasToGame(ev.clientX, ev.clientY);
   handleTap(g.x, g.y);
 }, { passive: false });
@@ -149,7 +162,9 @@ canvas.addEventListener('pointerdown', ev => {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // atalhos de teclado (debug)
+const DEBUG = /[?&#]debug/.test(location.href);        // atalhos de trapaça só com ?debug na URL
 window.addEventListener('keydown', e => {
+  if (!DEBUG || /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
   if (e.key === 'h') ui.panel = ui.panel === 'heroes' ? null : 'heroes';
   if (e.key === 'u') ui.panel = ui.panel === 'upgrades' ? null : 'upgrades';
   if (e.key === 's') ui.panel = ui.panel === 'status' ? null : 'status';
@@ -169,6 +184,10 @@ function frame(now) {
     let dt = (now - lastT) / 1000;
     lastT = now;
     dt = Math.min(dt, 0.05);
+    if (ui.login) {                                  // tela de escolha de perfil: o jogo ainda não começou
+      drawLogin(); drawToast(dt);
+      return;
+    }
 
     acc += dt;
     updateBattle(dt);
@@ -229,11 +248,142 @@ function checkOffline() {
 }
 
 // ------------------------------------------------------------- boot
-function boot() {
-  resize();
+// entra no perfil escolhido: carrega o save dele e começa o jogo
+function enterProfile(id) {
+  Prof.data.active = id; profSave();
+  window.__loaded = true;
   loadGame();
   checkOffline();
-  loadAssets(() => { spawnEnemy(); });
+  spawnEnemy();
+  ui.login = false; ui.panel = null;
+  lastT = performance.now();
+}
+
+// ---------------------------------------------------- janelas HTML (digitar / colar)
+function closeModal() { const m = document.getElementById('crmodal'); if (m) m.remove(); ui.modalOpen = false; }
+function openModal(title, build, buttons) {
+  closeModal();
+  const ov = document.createElement('div'); ov.id = 'crmodal'; ov.className = 'cr-ov';
+  const box = document.createElement('div'); box.className = 'cr-box';
+  const h = document.createElement('h2'); h.textContent = title; box.appendChild(h);
+  const body = document.createElement('div'); box.appendChild(body); build(body);
+  const bar = document.createElement('div'); bar.className = 'cr-bar';
+  for (const b of buttons) {
+    const bt = document.createElement('button'); bt.textContent = b.label; if (b.sec) bt.className = 'sec';
+    bt.onclick = () => b.fn(bt, body); bar.appendChild(bt);
+  }
+  box.appendChild(bar); ov.appendChild(box); document.body.appendChild(ov);
+  ui.modalOpen = true;
+  return body;
+}
+const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+
+function openNewProfile() {
+  let avatar = AVATARS[Prof.data.list.length % AVATARS.length];
+  let input;
+  openModal('NOVO PERFIL', body => {
+    body.appendChild(mk('label', 'Nome do jogador (até 12 letras ou números)'));
+    input = mk('input'); input.type = 'text'; input.maxLength = 12; input.placeholder = 'Seu nome'; input.autocomplete = 'off';
+    body.appendChild(input);
+    body.appendChild(mk('label', 'Escolha seu herói'));
+    const row = mk('div', '', 'cr-av');
+    for (const a of AVATARS) {
+      const im = mk('img'); im.src = spr(a) ? spr(a).src : ''; im.alt = a; if (a === avatar) im.className = 'on';
+      im.onclick = () => { avatar = a; [...row.children].forEach(c => c.className = ''); im.className = 'on'; };
+      row.appendChild(im);
+    }
+    body.appendChild(row);
+  }, [
+    { label: 'CRIAR E JOGAR', fn: () => { const p = profNew(input.value, avatar); closeModal(); if (p) enterProfile(p.id); } },
+    { label: 'CANCELAR', sec: true, fn: closeModal }
+  ]);
+  setTimeout(() => input && input.focus(), 50);
+}
+
+function copyText(text, ta) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); return true; } } catch (e) {}
+  try { ta.focus(); ta.select(); return document.execCommand('copy'); } catch (e) { return false; }
+}
+function openExport() {
+  const code = exportCode();
+  openModal('EXPORTAR PROGRESSO', body => {
+    body.appendChild(mk('p', 'Guarde este código (anote, mande para você mesmo). Para jogar em outro aparelho, use IMPORTAR PROGRESSO lá.'));
+    const ta = mk('textarea'); ta.readOnly = true; ta.value = code; ta.id = 'crcode'; body.appendChild(ta);
+    body.appendChild(mk('div', '', 'cr-err'));
+  }, [
+    { label: 'COPIAR', fn: (bt, body) => { const ok = copyText(code, body.querySelector('textarea')); bt.textContent = ok ? 'COPIADO!' : 'SELECIONE E COPIE'; } },
+    { label: 'BAIXAR ARQUIVO', fn: () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+        a.download = 'champions-reborn-' + profActive().name.toLowerCase().replace(/\s+/g, '-') + '.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+    } },
+    { label: 'FECHAR', sec: true, fn: closeModal }
+  ]);
+}
+// fromLogin: cria um perfil novo com o código; senão substitui o perfil atual
+function openImport(fromLogin) {
+  let ta, err;
+  openModal('IMPORTAR PROGRESSO', body => {
+    body.appendChild(mk('p', fromLogin ? 'Cole o código para criar um perfil novo com esse progresso.'
+                                       : 'Cole o código. Atenção: isto SUBSTITUI o progresso do perfil ' + profActive().name + '.'));
+    ta = mk('textarea'); ta.placeholder = 'CR1-...'; body.appendChild(ta);
+    const f = mk('input'); f.type = 'file'; f.accept = '.txt,text/plain'; f.style.marginBottom = '8px';
+    f.onchange = () => { const r = new FileReader(); r.onload = () => { ta.value = String(r.result).trim(); }; if (f.files[0]) r.readAsText(f.files[0]); };
+    body.appendChild(mk('label', 'ou escolha o arquivo .txt salvo')); body.appendChild(f);
+    err = mk('div', '', 'cr-err'); body.appendChild(err);
+  }, [
+    { label: 'IMPORTAR', fn: () => {
+        let data;
+        try { data = parseCode(ta.value); } catch (e) { err.textContent = e.message; return; }
+        data.save.lastSeen = Date.now();                   // sem bônus offline por código antigo
+        if (fromLogin) {
+          const p = profNew(data.name, 'hero-kael');
+          if (!p) { err.textContent = 'Os 4 perfis estão cheios. Apague um primeiro.'; return; }
+          try { localStorage.setItem(saveKeyFor(p.id), JSON.stringify(data.save)); } catch (e) {}
+          closeModal(); enterProfile(p.id);
+        } else {
+          if (!confirm('Substituir o progresso do perfil ' + profActive().name + ' por este código?')) return;
+          try { localStorage.setItem(saveKeyFor(Prof.data.active), JSON.stringify(data.save)); } catch (e) {}
+          window.__noSave = true;                          // o save de saída não pode apagar o importado
+          location.reload();
+        }
+    } },
+    { label: 'CANCELAR', sec: true, fn: closeModal }
+  ]);
+}
+
+function profAction(id) {
+  sfx('click');
+  if (id === 'switch') { saveGame(); window.__noSave = true; location.reload(); }
+  else if (id === 'export') openExport();
+  else if (id === 'import') openImport(false);
+  else if (id === 'install' && window.__installPrompt) {
+    const pr = window.__installPrompt; window.__installPrompt = null;
+    pr.prompt(); pr.userChoice.then(() => {}).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------ app instalável (PWA)
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__installPrompt = e; });
+window.addEventListener('appinstalled', () => { window.__installPrompt = null; toast('APP INSTALADO!'); });
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('../sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'updated') toast('NOVA VERSÃO! FECHE E ABRA O JOGO');
+  });
+}
+// mantém a tela acesa enquanto joga (quando o aparelho permite)
+let __wl = null;
+function wakeLock() {
+  try { if (navigator.wakeLock && !__wl) navigator.wakeLock.request('screen').then(l => { __wl = l; l.addEventListener('release', () => { __wl = null; }); }).catch(() => {}); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeLock(); });
+
+function boot() {
+  profLoad();
+  resize();
+  loadAssets(() => {});
   requestAnimationFrame(frame);
 }
 boot();

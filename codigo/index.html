@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1a1028">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Champions Reborn">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
 <title>Champions Reborn — RPG Clicker</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -25,6 +31,25 @@
     cursor: pointer;
     touch-action: none;
   }
+  /* janelas (perfil novo, exportar/importar): HTML por cima do canvas, para poder digitar e colar */
+  .cr-ov { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+           background: rgba(6,3,12,0.82); padding: 14px; touch-action: auto; user-select: text; -webkit-user-select: text; }
+  .cr-box { width: min(94vw, 460px); max-height: 92vh; overflow: auto; background: linear-gradient(#2c1a46, #170d26);
+            border: 3px solid #7a5aa8; border-radius: 18px; padding: 18px; color: #e8dcff; }
+  .cr-box h2 { font-size: 22px; margin-bottom: 12px; color: #ffe08a; text-align: center; letter-spacing: 1px; }
+  .cr-box p, .cr-box label { font-size: 15px; color: #c8b8e0; margin-bottom: 8px; display: block; line-height: 1.35; }
+  .cr-box input[type=text], .cr-box textarea { width: 100%; background: #0f0818; color: #fff; border: 2px solid #5a4478;
+            border-radius: 10px; padding: 12px; font-size: 18px; font-family: inherit; margin-bottom: 10px; }
+  .cr-box textarea { font-size: 13px; height: 140px; word-break: break-all; resize: none; }
+  .cr-av { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  .cr-av img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; object-position: 50% 8%;
+               border: 3px solid #4a3868; background: #1a1028; cursor: pointer; }
+  .cr-av img.on { border-color: #ffd24a; box-shadow: 0 0 12px #ffd24a; }
+  .cr-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .cr-bar button { flex: 1; min-width: 110px; padding: 13px 10px; font-size: 16px; font-weight: 900; border: 0; border-radius: 12px;
+                   background: #2f8a4a; color: #fff; cursor: pointer; font-family: inherit; }
+  .cr-bar button.sec { background: #3a2a52; color: #d8c8f0; }
+  .cr-err { color: #ff9a8a; font-size: 14px; min-height: 18px; margin-bottom: 6px; }
 </style>
 </head>
 <body>

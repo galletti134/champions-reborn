@@ -48,6 +48,7 @@ Jogo de RPG clicker em HTML5, arquivo único, roda offline no navegador.
 ```
 champions-reborn/
 ├── jogo/champions-reborn.html   <- O JOGO (abra este)
+├── manifest.webmanifest, sw.js, icon-*.png   <- app instalável (PWA)
 ├── codigo/                      <- código-fonte separado
 │   ├── core.js      estado, fórmulas, save
 │   ├── art.js       desenho dos sprites
@@ -65,10 +66,17 @@ champions-reborn/
     └── CHANGELOG.md
 ```
 
-## Progresso
+## Perfis, progresso e app
 
-O jogo salva automaticamente no navegador (localStorage). Se limpar os dados do
-site, o progresso é perdido.
+- Ao abrir, você escolhe um **perfil** (até 4 por aparelho). Cada perfil tem o próprio progresso.
+  O perfil JOGADOR usa o save antigo, então quem já jogava não perde nada.
+- O jogo salva sozinho no navegador (localStorage). Se limpar os dados do site, o progresso some:
+  use **MAIS > PERFIL > EXPORTAR PROGRESSO** para guardar um código de backup e
+  **IMPORTAR PROGRESSO** para recuperar (também serve para levar o progresso a outro aparelho).
+- Não existe conta na nuvem ainda: o "login" é local.
+- **App instalável:** no Android (Chrome) use "Instalar app"; no iPhone (Safari) use
+  Compartilhar > "Adicionar à Tela de Início". Depois do primeiro acesso funciona sem internet.
+- Atalhos de teste (tecla G dá ouro etc.) só funcionam se a URL tiver `?debug`.
 
 ## Créditos
 
