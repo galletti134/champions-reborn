@@ -22,8 +22,8 @@ function tryBuyHero(id) {
   const st = G.heroes[id];
   if (d.isMain) { ui.panel = 'upgrades'; return; }   // leva para o painel de melhorias
   const cost = st.unlocked ? heroCost(id) : heroBaseCost(id);
-  if (G.gold < cost) { toast('FALTAM ' + fmt(cost - G.gold) + ' DE OURO'); return; }
-  G.gold -= cost;
+  if (G.gold < cost) { toast('FALTAM ' + fmt(cost - G.gold) + ' DE OURO'); sfx('fail'); return; }
+  G.gold -= cost; sfx('buy');
   if (!st.unlocked) { st.unlocked = true; st.level = 1; toast(d.name + ' ENTROU NO TIME!'); }
   else { st.level++; toast(d.name + ' Nv ' + st.level); }
   saveGame();
@@ -32,14 +32,14 @@ function tryBuyHero(id) {
 function tryUpgrade(id) {
   if (id === 'tap') {
     const c = tapCost();
-    if (G.gold < c) { toast('OURO INSUFICIENTE'); return; }
-    G.gold -= c; G.tapLevel++;
+    if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
+    G.gold -= c; G.tapLevel++; sfx('buy');
     toast('TOQUE Nv ' + G.tapLevel);
   } else if (id === 'crit') {
     const c = critCost();
-    if (G.gold < c) { toast('OURO INSUFICIENTE'); return; }
+    if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
     if (critChance() >= BAL.critMax) { toast('CRÍTICO NO MÁXIMO'); return; }
-    G.gold -= c; G.critLevel++;
+    G.gold -= c; G.critLevel++; sfx('buy');
     toast('CRÍTICO ' + Math.round(critChance() * 100) + '%');
   }
   saveGame();
@@ -55,10 +55,14 @@ function canvasToGame(clientX, clientY) {
 }
 
 function handleTap(gx, gy) {
+  // botão de som (canto do HUD)
+  if (Math.hypot(gx - MUTE_BTN.x, gy - MUTE_BTN.y) <= MUTE_BTN.r + 12) { sndToggle(); return; }
+
   // botões inferiores
   const bi = hitTestBottom(gx, gy);
   if (bi >= 0) {
     const b = BOTTOM_BTNS[bi];
+    ui.press = { i: bi, age: 0 }; sfx('click');
     ui.panel = ui.panel === b.id ? null : b.id;      // abre / fecha o painel do botão
     return;
   }
@@ -86,7 +90,7 @@ function handleTap(gx, gy) {
   // toque no monstro
   if (gy >= ARENA.y && gy < ARENA.y + ARENA.h) {
     const e = battle.enemy;
-    if (!e || e.isDead || battle.state !== 'fighting') return;
+    if (!e || e.isDead || battle.state !== 'fighting' || e.intro > 0) return;
     // área de acerto: o sprite com os pés em e.y, altura variável por chefe
     const hgt = e.boss ? 860 : 660;
     const wdt = hgt * 0.72;
@@ -124,6 +128,7 @@ canvas.addEventListener('contextlost', e => { e.preventDefault(); window.__ctxLo
 
 canvas.addEventListener('pointerdown', ev => {
   ev.preventDefault();
+  sndInit();
   const g = canvasToGame(ev.clientX, ev.clientY);
   handleTap(g.x, g.y);
 }, { passive: false });
@@ -154,6 +159,7 @@ function frame(now) {
 
     acc += dt;
     updateBattle(dt);
+    musicTick(worldOf(G.stage), !!(battle.isBossFight && battle.state === 'fighting' && battle.enemy && battle.enemy.intro <= 0));
     autosaveTick(dt);
 
     ctx.clearRect(0, 0, W, H);

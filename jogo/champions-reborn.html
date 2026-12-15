@@ -299,6 +299,120 @@ function monsterFor(stage) {
   return MONSTER_KINDS[(stage * 3 + 1) % MONSTER_KINDS.length];
 }
 
+// ======================================================================== SOM
+// Todos os sons são sintetizados aqui (Web Audio), sem arquivo de áudio.
+// O áudio só liga depois do primeiro toque (regra dos navegadores).
+// O mudo fica em uma chave própria ('cr_mute'), sem mexer no save do jogo.
+const Snd = { ctx: null, master: null, bus: null, mus: null, noise: null, muted: false, last: {}, next: 0, step: 0 };
+try { Snd.muted = localStorage.getItem('cr_mute') === '1'; } catch (e) {}
+
+function sndInit() {
+  try {
+    if (!Snd.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const c = Snd.ctx = new AC();
+      Snd.master = c.createGain(); Snd.master.gain.value = Snd.muted ? 0 : 0.6; Snd.master.connect(c.destination);
+      Snd.bus = c.createGain(); Snd.bus.gain.value = 0.55; Snd.bus.connect(Snd.master);
+      Snd.mus = c.createGain(); Snd.mus.gain.value = 0.14; Snd.mus.connect(Snd.master);
+      const n = c.sampleRate, buf = c.createBuffer(1, n, n), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      Snd.noise = buf;
+    }
+    if (Snd.ctx.state === 'suspended') Snd.ctx.resume();
+  } catch (e) { Snd.ctx = null; }
+}
+
+function sndToggle() {
+  Snd.muted = !Snd.muted;
+  try { localStorage.setItem('cr_mute', Snd.muted ? '1' : '0'); } catch (e) {}
+  if (Snd.master) Snd.master.gain.value = Snd.muted ? 0 : 0.6;
+  if (!Snd.muted) { sndInit(); sfx('click'); }
+}
+
+function tone(f, dur, type, vol, f2, delay, bus) {
+  const c = Snd.ctx; if (!c) return;
+  const t0 = c.currentTime + (delay || 0);
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(f, t0);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(bus || Snd.bus);
+  o.start(t0); o.stop(t0 + dur + 0.03);
+}
+
+function noiseBurst(dur, vol, f1, f2, delay) {
+  const c = Snd.ctx; if (!c || !Snd.noise) return;
+  const t0 = c.currentTime + (delay || 0);
+  const s = c.createBufferSource(); s.buffer = Snd.noise;
+  const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = 1.2;
+  fl.frequency.setValueAtTime(f1, t0);
+  fl.frequency.exponentialRampToValueAtTime(f2 || f1, t0 + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(fl); fl.connect(g); g.connect(Snd.bus);
+  s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.03);
+}
+
+// nome -> [intervalo mínimo entre repetições (s), função que toca]
+const SFX = {
+  tap:    [0.03, () => { noiseBurst(0.07, 0.5, 1800, 600); tone(190, 0.09, 'triangle', 0.35, 90); }],
+  crit:   [0.03, () => { noiseBurst(0.12, 0.6, 3000, 800); tone(520, 0.18, 'square', 0.18, 1040); tone(260, 0.2, 'triangle', 0.4, 100); }],
+  arrow:  [0.05, () => noiseBurst(0.10, 0.22, 4200, 1800)],
+  orb:    [0.06, () => tone(420, 0.2, 'sine', 0.22, 760)],
+  dagger: [0.05, () => noiseBurst(0.06, 0.2, 5200, 3000)],
+  slash:  [0.06, () => noiseBurst(0.12, 0.28, 2400, 700)],
+  hit:    [0.07, () => tone(140, 0.07, 'triangle', 0.22, 70)],
+  coin:   [0.045, () => { tone(1320, 0.07, 'square', 0.1); tone(1980, 0.12, 'square', 0.1, null, 0.05); }],
+  kill:   [0.1, () => { noiseBurst(0.3, 0.5, 1400, 200); tone(330, 0.3, 'sawtooth', 0.15, 80); }],
+  bossIn: [0.5, () => { tone(110, 1.1, 'sawtooth', 0.3, 38); noiseBurst(0.5, 0.4, 300, 80, 0.55); tone(60, 0.5, 'sine', 0.7, 30, 0.55); }],
+  rage:   [0.5, () => { tone(160, 0.7, 'sawtooth', 0.28, 60); noiseBurst(0.5, 0.35, 900, 150); }],
+  bossDie:[0.5, () => { noiseBurst(0.9, 0.7, 1200, 100); tone(220, 0.9, 'sawtooth', 0.25, 40); tone(60, 0.8, 'sine', 0.7, 28); }],
+  win:    [0.5, () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.28, 'triangle', 0.32, null, i * 0.12))],
+  world:  [0.5, () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.4, 'sine', 0.26, null, i * 0.1))],
+  lose:   [0.5, () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.36, 'sawtooth', 0.2, null, i * 0.16))],
+  buy:    [0.05, () => { tone(660, 0.1, 'square', 0.14); tone(990, 0.16, 'square', 0.14, null, 0.07); }],
+  fail:   [0.15, () => tone(150, 0.18, 'square', 0.16, 100)],
+  click:  [0.03, () => tone(700, 0.05, 'triangle', 0.2, 500)],
+  combo:  [0.2, () => [660, 880, 1320].forEach((f, i) => tone(f, 0.14, 'triangle', 0.25, null, i * 0.06))]
+};
+function sfx(name) {
+  if (!Snd.ctx || Snd.muted) return;
+  const s = SFX[name]; if (!s) return;
+  const now = Snd.ctx.currentTime;
+  if (Snd.last[name] !== undefined && now - Snd.last[name] < s[0]) return;
+  Snd.last[name] = now;
+  try { s[1](); } catch (e) {}
+}
+function vib(p) { try { if (!Snd.muted && navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+// música de fundo: arpejo calmo por mundo; mais rápido e grave durante o chefe
+const MUSIC_WORLDS = [
+  { r: 57, s: [0, 3, 5, 7, 10] }, { r: 55, s: [0, 2, 4, 7, 9] }, { r: 52, s: [0, 3, 5, 6, 10] },
+  { r: 59, s: [0, 2, 3, 7, 8] },  { r: 53, s: [0, 3, 5, 7, 10] }, { r: 50, s: [0, 1, 5, 7, 8] },
+  { r: 56, s: [0, 3, 5, 7, 10] }, { r: 60, s: [0, 2, 4, 7, 9] }
+];
+const MUSIC_PAT = [0, 2, 4, 2, 3, 1, 5, 2];
+function musicTick(world, boss) {
+  const c = Snd.ctx;
+  if (!c || Snd.muted || document.hidden) { Snd.next = 0; return; }
+  if (Snd.next < c.currentTime) Snd.next = c.currentTime + 0.05;
+  const m = MUSIC_WORLDS[world % MUSIC_WORLDS.length];
+  const dur = boss ? 0.2 : 0.42;
+  while (Snd.next < c.currentTime + 0.25) {
+    const delay = Snd.next - c.currentTime, k = Snd.step % 8;
+    const p = MUSIC_PAT[k] + (boss && k % 2 ? 1 : 0);
+    const midi = m.r + (boss ? -5 : 0) + m.s[p % 5] + (p >= 5 ? 12 : 0);
+    tone(440 * Math.pow(2, (midi - 69) / 12), dur * 1.6, boss ? 'sawtooth' : 'triangle', boss ? 0.5 : 0.8, null, delay, Snd.mus);
+    if (k === 0) tone(440 * Math.pow(2, (m.r - 12 + (boss ? -5 : 0) - 69) / 12), dur * 7, 'sine', 1.2, null, delay, Snd.mus);
+    Snd.step++; Snd.next += dur;
+  }
+}
+
 /* =========================================================================
    ARTE — sprites e cenários. Toda a arte é gerada por IA e recortada.
    ========================================================================= */
@@ -357,46 +471,66 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   const im = spr(name);
   if (!im || !im.complete || !im.naturalWidth) return;
   const t = opt.t || 0, hurt = opt.hurt || 0, dead = opt.dead || 0, spawn = opt.spawn === undefined ? 1 : opt.spawn;
+  const kick = opt.kick || 0, rage = opt.rage || 0, kdir = opt.kdir || 1;
 
-  const breathe = Math.sin(t * 2.2) * pxHeight * 0.012;
-  const sq = 1 - easeOut(dead) * 0.35;
+  const breathe = Math.sin(t * (2.2 + rage * 3)) * pxHeight * (0.012 + rage * 0.01);
+  // morte: infla um instante e desaba
+  const pop = dead > 0 && dead < 0.25 ? Math.sin(dead / 0.25 * Math.PI) * 0.08 : 0;
+  const sq = (1 - easeOut(dead) * 0.35) * (1 - kick * 0.05);
   const sc = (0.85 + 0.15 * spawn);
   const h = pxHeight * sc;
-  const w = (im.width / im.height) * h;
+  const w = (im.width / im.height) * h * (1 + kick * 0.06 + pop);
+
+  // anda/balança de leve; o chefe furioso treme mais
+  const sway = Math.sin(t * (1.7 + rage * 5)) * (0.018 + rage * 0.025) + kick * kdir * 0.035;
+  // pulinho da entrada (só no monstro comum que chega andando)
+  const hop = opt.hop ? Math.abs(Math.sin(spawn * Math.PI * 3)) * 26 * (1 - spawn) : 0;
 
   // ancora os PÉS na linha do chão
-  const cy = footY - h * 0.5;
+  const cy = footY - h * 0.5 - hop;
 
   ctx.save();
-  ctx.translate(cx, cy + breathe);
+  ctx.translate(cx + (opt.offX || 0), cy + breathe);
+  ctx.rotate(sway);
   ctx.scale(1, sq);
   ctx.globalAlpha = 1 - dead * 0.9;
 
   // sombra
   if (dead === 0) {
     ctx.save();
+    ctx.rotate(-sway);
     ctx.scale(1, 1 / sq);
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.4 * (1 - hop / 60);
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(0, h * 0.5, w * 0.32, pxHeight * 0.045, 0, 0, 7);
+    ctx.ellipse(0, h * 0.5 + hop, w * 0.32, pxHeight * 0.045, 0, 0, 7);
     ctx.fill();
     ctx.restore();
   }
 
-  const drawImg = (tint) => {
-    ctx.drawImage(im, -w / 2, -h * 0.5, w, h);
-    if (tint) {
-      // flash branco por cima usando composite
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.globalAlpha = tint;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-w / 2, -h * 0.5, w, h);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
+  const tint = hurt > 0 ? hurt / 0.14 * 0.55 : 0;
+  const deadTint = dead > 0 ? Math.max(0, 0.9 - dead * 1.6) : 0;
+  const white = Math.max(tint, deadTint, kick * 0.18);
+  if (white > 0 || rage > 0) {
+    // pinta em um canvas à parte: o "source-atop" no canvas principal coloriria o cenário (um retângulo)
+    const cw = Math.ceil(w), ch = Math.ceil(h);
+    if (!drawMonsterSprite.cv) drawMonsterSprite.cv = document.createElement('canvas');
+    const cv = drawMonsterSprite.cv; cv.width = cw; cv.height = ch;
+    const c2 = cv.getContext('2d');
+    c2.drawImage(im, 0, 0, cw, ch);
+    c2.globalCompositeOperation = 'source-atop';
+    if (rage > 0) {
+      c2.globalAlpha = rage * (0.2 + 0.14 * Math.sin(t * 11));
+      c2.fillStyle = '#ff2a10'; c2.fillRect(0, 0, cw, ch);
     }
-  };
-  drawImg(hurt > 0 ? hurt / 0.14 * 0.55 : 0);
+    if (white > 0) {
+      c2.globalAlpha = white;
+      c2.fillStyle = '#ffffff'; c2.fillRect(0, 0, cw, ch);
+    }
+    ctx.drawImage(cv, -w / 2, -h * 0.5, w, h);
+  } else {
+    ctx.drawImage(im, -w / 2, -h * 0.5, w, h);
+  }
 
   ctx.restore();
 }
@@ -406,22 +540,32 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   const im = spr(name);
   if (!im || !im.complete || !im.naturalWidth) return;
   const t = opt.t || 0;
-  const atk = opt.attack || 0;
-  const bob = Math.sin(t * 3.2 + name.length) * pxHeight * 0.012;
-  const lunge = Math.sin(atk * Math.PI) * 10;
+  const atk = opt.attack || 0;                 // 0..1 durante o golpe
+  const dir = opt.dir || 0;                    // +1 = o alvo está à direita, -1 à esquerda
+  const ph = name.length;                      // fase própria: ninguém respira junto
+  const pulse = Math.sin(atk * Math.PI);
+  const cheer = opt.cheer || 0;                // 0..1 comemoração
+  const hop = cheer > 0 && cheer < 1 ? Math.abs(Math.sin(cheer * Math.PI * 2)) * 42 : 0;
+  const droop = opt.droop ? 1 : 0;
 
   const h = pxHeight;
   const w = (im.width / im.height) * h;
+  const breathe = Math.sin(t * 3.2 + ph) * 0.014;          // respira (sobe e desce o peito)
 
-  // sombra
-  ctx.globalAlpha = 0.35;
+  // sombra (encolhe quando pula)
+  ctx.globalAlpha = 0.35 * (1 - hop / 90);
   ctx.fillStyle = '#000';
   ctx.beginPath();
-  ctx.ellipse(cx, footY + 4, w * 0.32, h * 0.045, 0, 0, 7);
+  ctx.ellipse(cx, footY + 4, w * 0.32 * (1 - hop / 160), h * 0.045, 0, 0, 7);
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  ctx.drawImage(im, cx - w / 2 + lunge * 0.5, footY - h + bob, w, h);
+  ctx.save();
+  ctx.translate(cx + dir * pulse * 26, footY - hop - pulse * 6);   // dá um passo à frente
+  ctx.rotate(dir * pulse * 0.07 + (droop ? 0.05 * Math.sin(ph) : 0));
+  ctx.scale(1 + pulse * 0.05 - breathe * 0.4 - droop * 0.02, 1 - pulse * 0.04 + breathe - droop * 0.06);
+  ctx.drawImage(im, -w / 2, -h, w, h);
+  ctx.restore();
 }
 
 // =========================================================== partículas
@@ -475,6 +619,15 @@ const battle = {
   playerSwing: 0,
   shots: [],            // projéteis e golpes dos aliados em voo
   fx: [],               // efeitos de impacto (corte, anel)
+  coins: [],            // moedas que voam até o contador de ouro
+  timers: [],           // ações atrasadas (ex.: som de vitória)
+  banner: null,         // faixa grande no meio da tela
+  slide: null,          // transição de mundo (cenário deslizando)
+  flash: 0,             // clarão branco
+  zoom: 0,              // pulso de zoom (crítico, chefe)
+  fade: 0,
+  comboPulse: 0,
+  cheerT: 99,           // tempo desde a comemoração dos aliados
   deadTimer: 0,
   state: 'fighting'    // fighting | dead | bossLost
 };
@@ -541,6 +694,7 @@ function launchAllyShot(a, cfg, e) {
   battle.shots.push({ e, id: a.d.id, kind: cfg.kind, color: cfg.color, dmg,
                       from, to, t: 0, dur: cfg.flight, trail: 0, spin: rand(0, 6) });
   allyState(a.d.id).anim = 0.0001;
+  sfx(cfg.kind);
 }
 
 function fireAllies(dt, e) {
@@ -565,6 +719,7 @@ function resolveShot(s) {
   battle.fx.push({ kind: s.kind === 'slash' ? 'slash' : 'ring', x: s.to.x, y: s.to.y, color: s.color,
                    age: 0, life: s.kind === 'slash' ? 0.26 : 0.22, rot: rand(-0.9, 0.9) });
   spawnParticles(s.to.x, s.to.y, s.color, 6, { min: 100, max: 300, life: 0.35, r: 4 });
+  sfx('hit');
   if (e && s.e === e && !e.isDead && battle.state === 'fighting') hitEnemy(s.dmg, 'ally', false, { color: s.color });
 }
 
@@ -636,6 +791,9 @@ function drawShots() {
       ctx.beginPath(); ctx.arc(0, 0, 80 + a * 30, -1.1, 1.1); ctx.stroke();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6 * (1 - a) + 1;
       ctx.beginPath(); ctx.arc(0, 0, 80 + a * 30, -1.1, 1.1); ctx.stroke();
+    } else if (f.kind === 'burst') {
+      ctx.strokeStyle = f.color; ctx.lineWidth = 18 * (1 - a) + 2;
+      ctx.beginPath(); ctx.arc(0, 0, 20 + easeOut(a) * (f.size || 200), 0, 7); ctx.stroke();
     } else {
       ctx.strokeStyle = f.color; ctx.lineWidth = 8 * (1 - a) + 2;
       ctx.beginPath(); ctx.arc(0, 0, 16 + a * 56, 0, 7); ctx.stroke();
@@ -647,6 +805,9 @@ function drawShots() {
 // ---------------------------------------------------------------- inimigo
 // modo 'farm': quando o jogador perde o boss, ele fica nessa fase matando
 // monstros aleatorios (sem contar como avanco) ate conseguir matar o boss.
+const INTRO_TIME = 1.9;
+const LAND_AT = 0.3;           // fração da entrada em que o chefe encosta no chão
+
 function spawnEnemy(farm) {
   const st = G.stage;
   const boss = isBossSt(st) && !farm;
@@ -665,8 +826,14 @@ function spawnEnemy(farm) {
     isDead: false,
     timer: boss ? bossTime() : 0,
     maxTimer: boss ? bossTime() : 0,
-    spawnAnim: 0
+    spawnAnim: 0,
+    intro: boss ? INTRO_TIME : 0,     // entrada dramática do chefe (timer e golpes ficam parados)
+    landed: false,
+    kick: 0, kdir: 1,                 // tremida ao apanhar
+    raged: false, rageK: 0,           // chefe furioso abaixo de 30% de vida
+    rageT: 0
   };
+  if (boss) { sfx('bossIn'); vib([40, 30, 40]); }
   battle.state = 'fighting';
   battle.deadTimer = 0;
   battle.combo = 0;
@@ -692,6 +859,15 @@ function hitEnemy(amount, src, isCrit, opt) {
   const dmg = amount;
   e.hp -= dmg;
   if (src === 'tap') e.hurt = 0.14;          // aliados batem muitas vezes por segundo: sem flash
+  e.kick = Math.max(e.kick || 0, src === 'tap' ? (isCrit ? 1 : 0.7) : 0.3);   // tremida do monstro
+  e.kdir = -(e.kdir || 1);
+  if (src === 'tap') {
+    sfx(isCrit ? 'crit' : 'tap');
+    if (isCrit) {
+      battle.zoom = 1; vib(15);
+      battle.fx.push({ kind: 'burst', x: e.x, y: e.y - (e.boss ? 430 : 330), color: '#ffcf3a', age: 0, life: 0.35, size: 170 });
+    }
+  }
 
   // popup de dano (mostra decimal quando o número é pequeno)
   const col = isCrit ? '#ffcf3a' : (src === 'tap' ? '#ffffff' : ((opt && opt.color) || '#ffd0a0'));
@@ -710,8 +886,21 @@ function hitEnemy(amount, src, isCrit, opt) {
       isCrit ? '#ffcf3a' : '#fff3b0', isCrit ? 16 : 6, { min: 120, max: isCrit ? 520 : 320 });
     battle.shake = Math.min(1, battle.shake + (isCrit ? 0.45 : 0.25));
     battle.combo++;
+    battle.comboPulse = 1;
     battle.comboTimer = 1.2;
+    if (battle.combo % 25 === 0) {                      // marco de combo: 25, 50, 75...
+      sfx('combo');
+      battle.fx.push({ kind: 'burst', x: e.x, y: e.y - (e.boss ? 430 : 330), color: '#ffe066', age: 0, life: 0.5, size: 280 });
+      battle.popups.push({ x: e.x, y: e.y - (e.boss ? 640 : 560), vy: -60, text: 'COMBO ×' + battle.combo + '!',
+                           life: 1.3, age: 0, color: '#ffe066', size: 64, crit: true });
+    }
     if (battle.combo > G.bestCombo) G.bestCombo = battle.combo;
+  }
+
+  if (e.boss && !e.raged && e.hp > 0 && e.hp / e.maxHp < 0.3) {   // FÚRIA: só visual
+    e.raged = true;
+    battle.shake = 0.8; battle.zoom = 1; sfx('rage'); vib([40, 30, 40]);
+    battle.popups.push({ x: e.x, y: e.y - 700, vy: -40, text: 'FÚRIA!', life: 1.6, age: 0, color: '#ff4a3a', size: 76, crit: true });
   }
 
   if (e.hp <= 0) {
@@ -734,8 +923,21 @@ function onEnemyDead() {
   battle.shake = e.boss ? 1 : 0.45;
   battle.deadTimer = 0;
   battle.state = 'dead';
+  // clarão + onda + moedas voando até o contador de ouro
+  battle.flash = e.boss ? 0.55 : 0.22;
+  battle.fx.push({ kind: 'burst', x: e.x, y: e.y - (e.boss ? 430 : 330), color: '#ffffff', age: 0, life: 0.5, size: e.boss ? 420 : 230 });
+  const n = e.boss ? 18 : 6;
+  for (let i = 0; i < n; i++) {
+    battle.coins.push({ x: e.x + rand(-50, 50), y: e.y - (e.boss ? 430 : 330) + rand(-60, 60),
+                        vx: rand(-420, 420), vy: -rand(500, 1000), age: 0, fly: rand(0.35, 0.6), phase: 0, sp: 0, spin: rand(0, 6) });
+  }
   if (e.boss) {
-    // sobe mundo ao matar chefe? não: só avança fase
+    sfx('bossDie'); vib([80, 40, 160]);
+    battle.zoom = 1; battle.cheerT = 0;
+    battle.banner = { title: 'CHEFE DERROTADO!', sub: 'FASE CONCLUÍDA', color: '#ffd24a', age: 0, life: 1.7 };
+    battle.timers.push({ t: 0.7, fn: () => sfx('win') });
+  } else {
+    sfx('kill');
   }
 }
 
@@ -748,6 +950,7 @@ function updateBattle(dt) {
 
   updateParticles(dt);
   updateShots(dt);
+  updateExtras(dt);
 
   // popups
   for (let i = battle.popups.length - 1; i >= 0; i--) {
@@ -761,9 +964,33 @@ function updateBattle(dt) {
   const e = battle.enemy;
   if (!e) return;
 
-  if (e.spawnAnim < 1) e.spawnAnim = Math.min(1, e.spawnAnim + dt * 4);
+  if (e.spawnAnim < 1) e.spawnAnim = Math.min(1, e.spawnAnim + dt * (e.boss ? 4 : 2.5));
+  if (e.kick > 0) e.kick = Math.max(0, e.kick - dt * 5);
+  if (e.raged) e.rageK = Math.min(1, e.rageK + dt * 2);
 
-  if (battle.state === 'fighting') {
+  // entrada do chefe: cai, treme a tela, e só então o tempo e os golpes começam
+  if (e.intro > 0) {
+    e.intro -= dt;
+    const p = 1 - e.intro / INTRO_TIME;
+    if (!e.landed && p >= LAND_AT) {
+      e.landed = true;
+      battle.shake = 1; battle.zoom = 1; e.kick = 1; vib([60, 30, 120]);
+      spawnParticles(e.x, e.y, '#c9b896', 34, { min: 200, max: 640, life: 0.8, r: 8 });
+      battle.fx.push({ kind: 'burst', x: e.x, y: e.y, color: '#e8dcc0', age: 0, life: 0.6, size: 420 });
+    }
+    if (e.intro <= 0) e.intro = 0;
+  }
+
+  // chefe furioso solta faíscas vermelhas
+  if (e.rageK > 0 && !e.isDead) {
+    e.rageT -= dt;
+    if (e.rageT <= 0) {
+      e.rageT = 0.08;
+      spawnParticles(e.x + rand(-170, 170), e.y - rand(120, 560), '#ff4020', 1, { min: 20, max: 90, life: 0.7, r: 5, grav: -300 });
+    }
+  }
+
+  if (battle.state === 'fighting' && !(e.intro > 0)) {
     // combo decai
     if (battle.comboTimer > 0) {
       battle.comboTimer -= dt;
@@ -779,6 +1006,7 @@ function updateBattle(dt) {
       if (e.timer <= 0 && !battle.shots.some(s => s.e === e)) {
         battle.state = 'bossLost';
         battle.shake = 1;
+        sfx('lose'); vib([200, 80, 200]);
       }
     }
   }
@@ -791,15 +1019,22 @@ function updateBattle(dt) {
   if (battle.state === 'dead') {
     battle.deadTimer += dt;
     e.dead = Math.min(1, battle.deadTimer * 2.2);
-    if (battle.deadTimer > 0.85) {
+    if (battle.deadTimer > (e.boss ? 1.7 : 0.85)) {
       if (battle.farming) {
         // preso no boss: continua farmando monstros ate o jogador apertar BOSS
         spawnEnemy(true);
       } else {
         // boss derrotado -> avanca e troca de mundo a cada 10
+        const prevWorld = worldOf(G.stage);
         G.stage++;
         if (G.stage > G.bestStage) G.bestStage = G.stage;
         G.worldIndex = worldOf(G.stage);
+        if (G.worldIndex !== prevWorld) {            // mudou de mundo: cenário desliza + faixa
+          battle.slide = { from: prevWorld, to: G.worldIndex, k: 0 };
+          battle.cheerT = 0;
+          battle.banner = { title: 'MUNDO ' + worldNumber(G.stage), sub: WORLDS[G.worldIndex].name, color: '#c8a8ff', age: 0, life: 2.2 };
+          sfx('world');
+        }
         G.maxWorld = Math.max(G.maxWorld || 1, worldNumber(G.stage));
         spawnEnemy(false);
         saveGame();
@@ -810,23 +1045,138 @@ function updateBattle(dt) {
   if (e.hurt > 0) e.hurt = Math.max(0, e.hurt - dt);
 }
 
+// ---- animações auxiliares (só visual): moedas, clarão, zoom, faixas, transição
+function updateExtras(dt) {
+  if (battle.flash > 0) battle.flash = Math.max(0, battle.flash - dt * 2.4);
+  if (battle.zoom > 0) battle.zoom = Math.max(0, battle.zoom - dt * 4);
+  if (battle.comboPulse > 0) battle.comboPulse = Math.max(0, battle.comboPulse - dt * 6);
+  if (battle.cheerT < 99) battle.cheerT += dt;
+  if (battle.banner) { battle.banner.age += dt; if (battle.banner.age >= battle.banner.life) battle.banner = null; }
+  if (battle.slide) { battle.slide.k += dt / 0.9; if (battle.slide.k >= 1) battle.slide = null; }
+  for (let i = battle.timers.length - 1; i >= 0; i--) {
+    const q = battle.timers[i]; q.t -= dt;
+    if (q.t <= 0) { battle.timers.splice(i, 1); q.fn(); }
+  }
+  // ouro "contando" no HUD
+  if (ui.goldShown === undefined || G.gold < ui.goldShown) ui.goldShown = G.gold;
+  else {
+    ui.goldShown += (G.gold - ui.goldShown) * Math.min(1, dt * 6);
+    if (G.gold - ui.goldShown < Math.max(0.5, G.gold * 1e-4)) ui.goldShown = G.gold;
+  }
+  if (ui.coinPulse > 0) ui.coinPulse = Math.max(0, ui.coinPulse - dt * 5);
+  if (ui.press) { ui.press.age += dt; if (ui.press.age > 0.2) ui.press = null; }
+  // moedas: sobem, e depois voam em direção ao contador
+  const tg = ui.coinTarget || { x: W - 140, y: 40 };
+  for (let i = battle.coins.length - 1; i >= 0; i--) {
+    const c = battle.coins[i];
+    c.age += dt;
+    if (c.phase === 0) {
+      c.vy += 1500 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
+      if (c.age > c.fly) { c.phase = 1; c.sp = 300; }
+    } else {
+      c.sp += 2800 * dt;
+      const dx = tg.x - c.x, dy = tg.y - c.y, d = Math.hypot(dx, dy), step = c.sp * dt;
+      if (d <= step + 16) { battle.coins.splice(i, 1); ui.coinPulse = 1; sfx('coin'); }
+      else { c.x += dx / d * step; c.y += dy / d * step; }
+    }
+  }
+}
+
+function drawCoins() {
+  for (const c of battle.coins) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.scale(Math.max(0.15, Math.abs(Math.cos(c.spin + c.age * 12))), 1);
+    drawCoin(0, 0, 16);
+    ctx.restore();
+  }
+}
+
+function drawBanner() {
+  const b = battle.banner; if (!b) return;
+  const k = b.age / b.life;
+  const inK = Math.min(1, b.age / 0.25), outK = k > 0.8 ? (1 - k) / 0.2 : 1;
+  const sc = 1 + (1 - easeOut(inK)) * 1.2;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, inK * outK));
+  const y = ARENA.y + 300;
+  ctx.fillStyle = 'rgba(8,2,16,0.6)';
+  ctx.fillRect(0, y - 70 * Math.min(1, sc), W, 190);
+  ctx.translate(W / 2, y);
+  ctx.scale(sc, sc);
+  txt(b.title, 0, 20, 72, b.color, { align: 'center', weight: 900, stroke: '#1a0a2a', strokeSize: 14 });
+  if (b.sub) txt(b.sub, 0, 84, 38, '#ffffff', { align: 'center', weight: 800, stroke: '#1a0a2a', strokeSize: 8 });
+  ctx.restore();
+}
+
+// ---- cena de entrada do chefe (escurece, "CHEFE!" e o nome)
+function bossIntroP(e) { return e.intro > 0 ? 1 - e.intro / INTRO_TIME : 1; }
+function drawBossIntroDark(e) {
+  if (!(e.intro > 0)) return;
+  const p = bossIntroP(e);
+  const a = 0.62 * (p < 0.85 ? 1 : (1 - p) / 0.15);
+  ctx.fillStyle = `rgba(10,0,8,${a})`;
+  ctx.fillRect(0, ARENA.y, W, ARENA.h);
+  const pulse = 0.5 + 0.5 * Math.sin(battle.t * 9);
+  const g = ctx.createRadialGradient(W / 2, ARENA.y + ARENA.h * 0.5, ARENA.h * 0.2, W / 2, ARENA.y + ARENA.h * 0.5, ARENA.h * 0.7);
+  g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, `rgba(160,10,0,${(0.25 + 0.2 * pulse) * (a / 0.62)})`);
+  ctx.fillStyle = g; ctx.fillRect(0, ARENA.y, W, ARENA.h);
+}
+function drawBossIntroText(e) {
+  if (!(e.intro > 0)) return;
+  const p = bossIntroP(e);
+  if (p < LAND_AT) return;
+  const q = (p - LAND_AT) / 0.12, out = p > 0.85 ? (1 - p) / 0.15 : 1;
+  const sc = 1 + (1 - easeOut(Math.min(1, q))) * 1.0;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, q * 2)) * out;
+  ctx.translate(W / 2, ARENA.y + 330); ctx.scale(sc, sc);
+  txt('CHEFE!', 0, 0, 130, '#ff4a3a', { align: 'center', weight: 900, stroke: '#1a0000', strokeSize: 22 });
+  txt(e.kind.name, 0, 70, 46, '#ffe0c0', { align: 'center', weight: 900, stroke: '#1a0000', strokeSize: 10 });
+  ctx.restore();
+}
+
 // --------------------------------------------------------------- desenho
 function drawBattle() {
   const e = battle.enemy;
   const t = battle.t;
 
-  // chão + cenário
-  drawScene(worldOf(G.stage), t);
+  // pulso de zoom (crítico, chegada e morte do chefe)
+  ctx.save();
+  if (battle.zoom > 0) {
+    const z = 1 + battle.zoom * 0.035, cy0 = ARENA.y + ARENA.h * 0.6;
+    ctx.translate(W / 2, cy0); ctx.scale(z, z); ctx.translate(-W / 2, -cy0);
+  }
 
-  if (!e) return;
+  // chão + cenário (na troca de mundo o cenário antigo sai deslizando)
+  if (battle.slide) {
+    const k = battle.slide.k, ek = k * k * (3 - 2 * k);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, ARENA.y, W, ARENA.h); ctx.clip();
+    ctx.save(); ctx.translate(-ek * W, 0); drawScene(battle.slide.from, t); ctx.restore();
+    ctx.save(); ctx.translate((1 - ek) * W, 0); drawScene(battle.slide.to, t); ctx.restore();
+    ctx.restore();
+  } else {
+    drawScene(worldOf(G.stage), t);
+  }
 
-  // monstro
-  const sc = e.scale * (0.6 + 0.4 * easeOut(e.spawnAnim));
+  if (!e) { ctx.restore(); return; }
+  drawBossIntroDark(e);
+
+  // monstro (o chefe cai do alto; o comum chega andando pela direita)
   const shakeX = battle.shake > 0 ? rand(-1, 1) * battle.shake * 12 : 0;
   const shakeY = battle.shake > 0 ? rand(-1, 1) * battle.shake * 12 : 0;
+  let dropY = 0;
+  if (e.boss && e.intro > 0) {
+    const p = bossIntroP(e);
+    dropY = p < LAND_AT ? -1100 * (1 - Math.pow(p / LAND_AT, 2)) : 0;
+  }
+  const enterX = e.boss ? 0 : (1 - easeOut(e.spawnAnim)) * 280;
   ctx.save();
   ctx.translate(shakeX, shakeY);
-  drawMonsterSprite(e.sprite, e.x, e.y, (e.boss ? 860 : 660), { t, hurt: e.hurt, dead: e.dead, spawn: e.spawnAnim });
+  drawMonsterSprite(e.sprite, e.x, e.y + dropY, (e.boss ? 860 : 660),
+    { t, hurt: e.hurt, dead: e.dead, spawn: e.spawnAnim, kick: e.kick, kdir: e.kdir, rage: e.rageK,
+      hop: !e.boss, offX: enterX });
   ctx.restore();
 
   // PERSONAGENS
@@ -835,14 +1185,17 @@ function drawBattle() {
   const yh = heroFootY();
 
   // ---- aliados: monta a lista e desenha a fileira de trás -> principal -> fileira da frente
-  const allies = allyList().map(a => ({ d: a.d, sp: a.sp, attacking: allyState(a.d.id).anim }));
-  const drawAlly = a => drawHeroSprite(a.d.sprite, a.sp.x, yh + a.sp.y, 236 * (1 + a.sp.y / 600), { t, attack: a.attacking });
+  const lost = battle.state === 'bossLost';
+  const allies = allyList().map((a, i) => ({ d: a.d, sp: a.sp, attacking: allyState(a.d.id).anim,
+                                              cheer: (battle.cheerT - i * 0.07) / 0.9 }));
+  const drawAlly = a => drawHeroSprite(a.d.sprite, a.sp.x, yh + a.sp.y, 236 * (1 + a.sp.y / 600),
+    { t, attack: a.attacking, dir: Math.sign(e.x - a.sp.x), cheer: a.cheer, droop: lost });
   allies.filter(a => a.sp.y < 0).forEach(drawAlly);
 
   // ---- principal
   const mh = mainHero();
   const swing = battle.playerSwing || 0;                       // 0..1, decai com o tempo
-  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing });
+  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost });
   // anel de destaque sob o principal
   ctx.save();
   ctx.globalAlpha = 0.5 + Math.sin(t * 3) * 0.15;
@@ -856,7 +1209,16 @@ function drawBattle() {
 
   drawShots();
   drawParticles();
+  drawCoins();
+  ctx.restore();                                     // fim do zoom
+
+  if (battle.flash > 0) {                            // clarão da morte
+    ctx.fillStyle = `rgba(255,255,255,${battle.flash})`;
+    ctx.fillRect(0, ARENA.y, W, ARENA.h);
+  }
   drawPopups();
+  drawBossIntroText(e);
+  drawBanner();
 }
 
 function drawPopups() {
@@ -864,13 +1226,14 @@ function drawPopups() {
   ctx.textBaseline = 'middle';
   for (const p of battle.popups) {
     const a = 1 - p.age / p.life;
+    const jx = p.crit && p.age < 0.25 ? rand(-6, 6) : 0, jy = p.crit && p.age < 0.25 ? rand(-6, 6) : 0;
     const pop = p.age < 0.12 ? 1.3 - (p.age / 0.12) * 0.3 : 1;
     ctx.globalAlpha = Math.min(1, a * 1.6);
     ctx.font = `900 ${Math.round(p.size * pop)}px "Trebuchet MS", sans-serif`;
     ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-    ctx.strokeText(p.text, p.x, p.y);
+    ctx.strokeText(p.text, p.x + jx, p.y + jy);
     ctx.fillStyle = p.color;
-    ctx.fillText(p.text, p.x, p.y);
+    ctx.fillText(p.text, p.x + jx, p.y + jy);
   }
   ctx.globalAlpha = 1;
 }
@@ -937,11 +1300,14 @@ function drawHUD() {
       battle.farming ? '#ff9a5a' : '#ff6a5a', { weight: 800 });
 
   // moeda à direita
-  const goldStr = fmt(G.gold);
+  const goldStr = fmt(ui.goldShown === undefined ? G.gold : ui.goldShown);
   ctx.font = '900 34px "Trebuchet MS", sans-serif';
   const gw = ctx.measureText(goldStr).width;
   txt(goldStr, W - 28, 50, 34, '#ffd24a', { align: 'right', weight: 900, stroke: '#3a2500', strokeSize: 6 });
-  drawCoin(W - 28 - gw - 26, 40, 16);
+  ui.coinTarget = { x: W - 28 - gw - 26, y: 40 };
+  const cp = 1 + (ui.coinPulse || 0) * 0.45;
+  ctx.save(); ctx.translate(W - 28 - gw - 26, 40); ctx.scale(cp, cp); drawCoin(0, 0, 16); ctx.restore();
+  drawMuteButton();
 
   // nome do chefe + nível
   if (e) {
@@ -987,8 +1353,11 @@ function drawHUD() {
   // combo
   if (battle.combo >= 5) {
     const c = battle.combo;
-    txt(`COMBO ×${c}`, W / 2, ARENA.y + 40, 30 + Math.min(30, c), '#ffe066',
+    const cs = 1 + battle.comboPulse * 0.28;
+    ctx.save(); ctx.translate(W / 2, ARENA.y + 40); ctx.scale(cs, cs);
+    txt(`COMBO ×${c}`, 0, 0, 30 + Math.min(30, c), '#ffe066',
       { align: 'center', weight: 900, stroke: '#3a2500', strokeSize: 7 });
+    ctx.restore();
   }
 }
 
@@ -1019,8 +1388,48 @@ function drawBottomBar() {
     const bx = i * bw, by = y0 + 10, iw = bw - 12, ih = BTN_H - 22;
     const px = bx + 6;
     const active = ui.panel === b.id;
+    const pr = ui.press && ui.press.i === i ? Math.sin(Math.min(1, ui.press.age / 0.18) * Math.PI) : 0;
+    ctx.save();
+    ctx.translate(px + iw / 2, by + ih / 2); ctx.scale(1 - pr * 0.08, 1 - pr * 0.08); ctx.translate(-(px + iw / 2), -(by + ih / 2));
     drawMetalButton(px, by, iw, ih, b.label, active);
+    if (!active && canAffordFor(b.id)) {
+      ctx.globalAlpha = 0.45 + 0.4 * Math.sin(battle.t * 5);
+      ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 5;
+      roundRect(ctx, px, by, iw, ih, 16); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   }
+}
+
+// brilho nos botões HERÓIS / MELHORIAS quando já dá para comprar algo
+function canAffordFor(id) {
+  if (id === 'upgrades') return G.gold >= tapCost() || (G.gold >= critCost() && critChance() < BAL.critMax);
+  if (id === 'heroes') {
+    for (const d of HERO_DEFS) {
+      if (d.isMain) continue;
+      const st = G.heroes[d.id];
+      if (G.gold >= (st.unlocked ? heroCost(d.id) : heroBaseCost(d.id))) return true;
+    }
+  }
+  return false;
+}
+
+// botão de som: alto-falante (com risco quando mudo)
+const MUTE_BTN = { x: W - 44, y: 96, r: 20 };
+function drawMuteButton() {
+  const m = MUTE_BTN;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.fillStyle = 'rgba(20,10,34,0.8)';
+  ctx.beginPath(); ctx.arc(0, 0, m.r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#5a4478'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = Snd.muted ? '#8a7aa8' : '#e8dcff';
+  ctx.beginPath(); ctx.moveTo(-9, -4); ctx.lineTo(-4, -4); ctx.lineTo(3, -10); ctx.lineTo(3, 10); ctx.lineTo(-4, 4); ctx.lineTo(-9, 4); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = Snd.muted ? '#ff6a6a' : '#e8dcff'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  if (Snd.muted) { ctx.beginPath(); ctx.moveTo(7, -6); ctx.lineTo(15, 6); ctx.moveTo(15, -6); ctx.lineTo(7, 6); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(3, 0, 8, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(3, 0, 13, -0.9, 0.9); ctx.stroke(); }
+  ctx.restore();
 }
 
 function drawMetalButton(x, y, w, h, label, active) {
@@ -1343,8 +1752,8 @@ function tryBuyHero(id) {
   const st = G.heroes[id];
   if (d.isMain) { ui.panel = 'upgrades'; return; }   // leva para o painel de melhorias
   const cost = st.unlocked ? heroCost(id) : heroBaseCost(id);
-  if (G.gold < cost) { toast('FALTAM ' + fmt(cost - G.gold) + ' DE OURO'); return; }
-  G.gold -= cost;
+  if (G.gold < cost) { toast('FALTAM ' + fmt(cost - G.gold) + ' DE OURO'); sfx('fail'); return; }
+  G.gold -= cost; sfx('buy');
   if (!st.unlocked) { st.unlocked = true; st.level = 1; toast(d.name + ' ENTROU NO TIME!'); }
   else { st.level++; toast(d.name + ' Nv ' + st.level); }
   saveGame();
@@ -1353,14 +1762,14 @@ function tryBuyHero(id) {
 function tryUpgrade(id) {
   if (id === 'tap') {
     const c = tapCost();
-    if (G.gold < c) { toast('OURO INSUFICIENTE'); return; }
-    G.gold -= c; G.tapLevel++;
+    if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
+    G.gold -= c; G.tapLevel++; sfx('buy');
     toast('TOQUE Nv ' + G.tapLevel);
   } else if (id === 'crit') {
     const c = critCost();
-    if (G.gold < c) { toast('OURO INSUFICIENTE'); return; }
+    if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
     if (critChance() >= BAL.critMax) { toast('CRÍTICO NO MÁXIMO'); return; }
-    G.gold -= c; G.critLevel++;
+    G.gold -= c; G.critLevel++; sfx('buy');
     toast('CRÍTICO ' + Math.round(critChance() * 100) + '%');
   }
   saveGame();
@@ -1376,10 +1785,14 @@ function canvasToGame(clientX, clientY) {
 }
 
 function handleTap(gx, gy) {
+  // botão de som (canto do HUD)
+  if (Math.hypot(gx - MUTE_BTN.x, gy - MUTE_BTN.y) <= MUTE_BTN.r + 12) { sndToggle(); return; }
+
   // botões inferiores
   const bi = hitTestBottom(gx, gy);
   if (bi >= 0) {
     const b = BOTTOM_BTNS[bi];
+    ui.press = { i: bi, age: 0 }; sfx('click');
     ui.panel = ui.panel === b.id ? null : b.id;      // abre / fecha o painel do botão
     return;
   }
@@ -1407,7 +1820,7 @@ function handleTap(gx, gy) {
   // toque no monstro
   if (gy >= ARENA.y && gy < ARENA.y + ARENA.h) {
     const e = battle.enemy;
-    if (!e || e.isDead || battle.state !== 'fighting') return;
+    if (!e || e.isDead || battle.state !== 'fighting' || e.intro > 0) return;
     // área de acerto: o sprite com os pés em e.y, altura variável por chefe
     const hgt = e.boss ? 860 : 660;
     const wdt = hgt * 0.72;
@@ -1445,6 +1858,7 @@ canvas.addEventListener('contextlost', e => { e.preventDefault(); window.__ctxLo
 
 canvas.addEventListener('pointerdown', ev => {
   ev.preventDefault();
+  sndInit();
   const g = canvasToGame(ev.clientX, ev.clientY);
   handleTap(g.x, g.y);
 }, { passive: false });
@@ -1475,6 +1889,7 @@ function frame(now) {
 
     acc += dt;
     updateBattle(dt);
+    musicTick(worldOf(G.stage), !!(battle.isBossFight && battle.state === 'fighting' && battle.enemy && battle.enemy.intro <= 0));
     autosaveTick(dt);
 
     ctx.clearRect(0, 0, W, H);

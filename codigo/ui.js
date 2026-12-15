@@ -60,11 +60,14 @@ function drawHUD() {
       battle.farming ? '#ff9a5a' : '#ff6a5a', { weight: 800 });
 
   // moeda à direita
-  const goldStr = fmt(G.gold);
+  const goldStr = fmt(ui.goldShown === undefined ? G.gold : ui.goldShown);
   ctx.font = '900 34px "Trebuchet MS", sans-serif';
   const gw = ctx.measureText(goldStr).width;
   txt(goldStr, W - 28, 50, 34, '#ffd24a', { align: 'right', weight: 900, stroke: '#3a2500', strokeSize: 6 });
-  drawCoin(W - 28 - gw - 26, 40, 16);
+  ui.coinTarget = { x: W - 28 - gw - 26, y: 40 };
+  const cp = 1 + (ui.coinPulse || 0) * 0.45;
+  ctx.save(); ctx.translate(W - 28 - gw - 26, 40); ctx.scale(cp, cp); drawCoin(0, 0, 16); ctx.restore();
+  drawMuteButton();
 
   // nome do chefe + nível
   if (e) {
@@ -110,8 +113,11 @@ function drawHUD() {
   // combo
   if (battle.combo >= 5) {
     const c = battle.combo;
-    txt(`COMBO ×${c}`, W / 2, ARENA.y + 40, 30 + Math.min(30, c), '#ffe066',
+    const cs = 1 + battle.comboPulse * 0.28;
+    ctx.save(); ctx.translate(W / 2, ARENA.y + 40); ctx.scale(cs, cs);
+    txt(`COMBO ×${c}`, 0, 0, 30 + Math.min(30, c), '#ffe066',
       { align: 'center', weight: 900, stroke: '#3a2500', strokeSize: 7 });
+    ctx.restore();
   }
 }
 
@@ -142,8 +148,48 @@ function drawBottomBar() {
     const bx = i * bw, by = y0 + 10, iw = bw - 12, ih = BTN_H - 22;
     const px = bx + 6;
     const active = ui.panel === b.id;
+    const pr = ui.press && ui.press.i === i ? Math.sin(Math.min(1, ui.press.age / 0.18) * Math.PI) : 0;
+    ctx.save();
+    ctx.translate(px + iw / 2, by + ih / 2); ctx.scale(1 - pr * 0.08, 1 - pr * 0.08); ctx.translate(-(px + iw / 2), -(by + ih / 2));
     drawMetalButton(px, by, iw, ih, b.label, active);
+    if (!active && canAffordFor(b.id)) {
+      ctx.globalAlpha = 0.45 + 0.4 * Math.sin(battle.t * 5);
+      ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 5;
+      roundRect(ctx, px, by, iw, ih, 16); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   }
+}
+
+// brilho nos botões HERÓIS / MELHORIAS quando já dá para comprar algo
+function canAffordFor(id) {
+  if (id === 'upgrades') return G.gold >= tapCost() || (G.gold >= critCost() && critChance() < BAL.critMax);
+  if (id === 'heroes') {
+    for (const d of HERO_DEFS) {
+      if (d.isMain) continue;
+      const st = G.heroes[d.id];
+      if (G.gold >= (st.unlocked ? heroCost(d.id) : heroBaseCost(d.id))) return true;
+    }
+  }
+  return false;
+}
+
+// botão de som: alto-falante (com risco quando mudo)
+const MUTE_BTN = { x: W - 44, y: 96, r: 20 };
+function drawMuteButton() {
+  const m = MUTE_BTN;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.fillStyle = 'rgba(20,10,34,0.8)';
+  ctx.beginPath(); ctx.arc(0, 0, m.r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#5a4478'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = Snd.muted ? '#8a7aa8' : '#e8dcff';
+  ctx.beginPath(); ctx.moveTo(-9, -4); ctx.lineTo(-4, -4); ctx.lineTo(3, -10); ctx.lineTo(3, 10); ctx.lineTo(-4, 4); ctx.lineTo(-9, 4); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = Snd.muted ? '#ff6a6a' : '#e8dcff'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  if (Snd.muted) { ctx.beginPath(); ctx.moveTo(7, -6); ctx.lineTo(15, 6); ctx.moveTo(15, -6); ctx.lineTo(7, 6); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(3, 0, 8, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(3, 0, 13, -0.9, 0.9); ctx.stroke(); }
+  ctx.restore();
 }
 
 function drawMetalButton(x, y, w, h, label, active) {

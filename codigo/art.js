@@ -56,46 +56,66 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   const im = spr(name);
   if (!im || !im.complete || !im.naturalWidth) return;
   const t = opt.t || 0, hurt = opt.hurt || 0, dead = opt.dead || 0, spawn = opt.spawn === undefined ? 1 : opt.spawn;
+  const kick = opt.kick || 0, rage = opt.rage || 0, kdir = opt.kdir || 1;
 
-  const breathe = Math.sin(t * 2.2) * pxHeight * 0.012;
-  const sq = 1 - easeOut(dead) * 0.35;
+  const breathe = Math.sin(t * (2.2 + rage * 3)) * pxHeight * (0.012 + rage * 0.01);
+  // morte: infla um instante e desaba
+  const pop = dead > 0 && dead < 0.25 ? Math.sin(dead / 0.25 * Math.PI) * 0.08 : 0;
+  const sq = (1 - easeOut(dead) * 0.35) * (1 - kick * 0.05);
   const sc = (0.85 + 0.15 * spawn);
   const h = pxHeight * sc;
-  const w = (im.width / im.height) * h;
+  const w = (im.width / im.height) * h * (1 + kick * 0.06 + pop);
+
+  // anda/balança de leve; o chefe furioso treme mais
+  const sway = Math.sin(t * (1.7 + rage * 5)) * (0.018 + rage * 0.025) + kick * kdir * 0.035;
+  // pulinho da entrada (só no monstro comum que chega andando)
+  const hop = opt.hop ? Math.abs(Math.sin(spawn * Math.PI * 3)) * 26 * (1 - spawn) : 0;
 
   // ancora os PÉS na linha do chão
-  const cy = footY - h * 0.5;
+  const cy = footY - h * 0.5 - hop;
 
   ctx.save();
-  ctx.translate(cx, cy + breathe);
+  ctx.translate(cx + (opt.offX || 0), cy + breathe);
+  ctx.rotate(sway);
   ctx.scale(1, sq);
   ctx.globalAlpha = 1 - dead * 0.9;
 
   // sombra
   if (dead === 0) {
     ctx.save();
+    ctx.rotate(-sway);
     ctx.scale(1, 1 / sq);
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.4 * (1 - hop / 60);
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(0, h * 0.5, w * 0.32, pxHeight * 0.045, 0, 0, 7);
+    ctx.ellipse(0, h * 0.5 + hop, w * 0.32, pxHeight * 0.045, 0, 0, 7);
     ctx.fill();
     ctx.restore();
   }
 
-  const drawImg = (tint) => {
-    ctx.drawImage(im, -w / 2, -h * 0.5, w, h);
-    if (tint) {
-      // flash branco por cima usando composite
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.globalAlpha = tint;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-w / 2, -h * 0.5, w, h);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
+  const tint = hurt > 0 ? hurt / 0.14 * 0.55 : 0;
+  const deadTint = dead > 0 ? Math.max(0, 0.9 - dead * 1.6) : 0;
+  const white = Math.max(tint, deadTint, kick * 0.18);
+  if (white > 0 || rage > 0) {
+    // pinta em um canvas à parte: o "source-atop" no canvas principal coloriria o cenário (um retângulo)
+    const cw = Math.ceil(w), ch = Math.ceil(h);
+    if (!drawMonsterSprite.cv) drawMonsterSprite.cv = document.createElement('canvas');
+    const cv = drawMonsterSprite.cv; cv.width = cw; cv.height = ch;
+    const c2 = cv.getContext('2d');
+    c2.drawImage(im, 0, 0, cw, ch);
+    c2.globalCompositeOperation = 'source-atop';
+    if (rage > 0) {
+      c2.globalAlpha = rage * (0.2 + 0.14 * Math.sin(t * 11));
+      c2.fillStyle = '#ff2a10'; c2.fillRect(0, 0, cw, ch);
     }
-  };
-  drawImg(hurt > 0 ? hurt / 0.14 * 0.55 : 0);
+    if (white > 0) {
+      c2.globalAlpha = white;
+      c2.fillStyle = '#ffffff'; c2.fillRect(0, 0, cw, ch);
+    }
+    ctx.drawImage(cv, -w / 2, -h * 0.5, w, h);
+  } else {
+    ctx.drawImage(im, -w / 2, -h * 0.5, w, h);
+  }
 
   ctx.restore();
 }
@@ -105,22 +125,32 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   const im = spr(name);
   if (!im || !im.complete || !im.naturalWidth) return;
   const t = opt.t || 0;
-  const atk = opt.attack || 0;
-  const bob = Math.sin(t * 3.2 + name.length) * pxHeight * 0.012;
-  const lunge = Math.sin(atk * Math.PI) * 10;
+  const atk = opt.attack || 0;                 // 0..1 durante o golpe
+  const dir = opt.dir || 0;                    // +1 = o alvo está à direita, -1 à esquerda
+  const ph = name.length;                      // fase própria: ninguém respira junto
+  const pulse = Math.sin(atk * Math.PI);
+  const cheer = opt.cheer || 0;                // 0..1 comemoração
+  const hop = cheer > 0 && cheer < 1 ? Math.abs(Math.sin(cheer * Math.PI * 2)) * 42 : 0;
+  const droop = opt.droop ? 1 : 0;
 
   const h = pxHeight;
   const w = (im.width / im.height) * h;
+  const breathe = Math.sin(t * 3.2 + ph) * 0.014;          // respira (sobe e desce o peito)
 
-  // sombra
-  ctx.globalAlpha = 0.35;
+  // sombra (encolhe quando pula)
+  ctx.globalAlpha = 0.35 * (1 - hop / 90);
   ctx.fillStyle = '#000';
   ctx.beginPath();
-  ctx.ellipse(cx, footY + 4, w * 0.32, h * 0.045, 0, 0, 7);
+  ctx.ellipse(cx, footY + 4, w * 0.32 * (1 - hop / 160), h * 0.045, 0, 0, 7);
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  ctx.drawImage(im, cx - w / 2 + lunge * 0.5, footY - h + bob, w, h);
+  ctx.save();
+  ctx.translate(cx + dir * pulse * 26, footY - hop - pulse * 6);   // dá um passo à frente
+  ctx.rotate(dir * pulse * 0.07 + (droop ? 0.05 * Math.sin(ph) : 0));
+  ctx.scale(1 + pulse * 0.05 - breathe * 0.4 - droop * 0.02, 1 - pulse * 0.04 + breathe - droop * 0.06);
+  ctx.drawImage(im, -w / 2, -h, w, h);
+  ctx.restore();
 }
 
 // =========================================================== partículas

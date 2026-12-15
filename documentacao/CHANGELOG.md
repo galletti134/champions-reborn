@@ -1,5 +1,32 @@
 # Histórico de versões
 
+## 1.3 — animações, sons e vibração (só visual e áudio; balanceamento igual)
+
+Animações:
+- Entrada do chefe: tela escurece, ele cai do alto, a tela treme, aparece "CHEFE!" com o nome.
+  Durante a entrada (1,9 s) o tempo de 20 s e os golpes ficam parados.
+- Chefe furioso abaixo de 30% de vida: tom vermelho, balanço mais forte, faíscas e aviso "FÚRIA!".
+- Morte: clarão, onda de impacto e moedas que voam até o contador de ouro (que agora "conta").
+- Monstros comuns chegam andando e dão um pulinho; todo monstro treme ao apanhar.
+- Aliados respiram, dão um passo à frente ao atacar e comemoram ao derrotar o chefe.
+- Crítico com zoom rápido e número que treme; marcos de combo (25, 50...) com efeito.
+- Troca de mundo: o cenário desliza e aparece a faixa do novo mundo. Vitória sobre o chefe
+  mostra "CHEFE DERROTADO! / FASE CONCLUÍDA".
+- Botões inferiores afundam ao tocar e brilham quando já dá para comprar algo.
+
+Sons e vibração (sintetizados no código, sem arquivos de áudio):
+- Efeitos de toque, crítico, cada tipo de ataque, moedas, morte, chefe, vitória, derrota e compras.
+- Música de fundo por mundo (mais rápida e grave durante o chefe).
+- Botão de alto-falante no canto do HUD liga/desliga som e vibração (chave própria `cr_mute`).
+- Vibração no celular em crítico, chefe, fúria e derrota.
+- O som só começa depois do primeiro toque (regra dos navegadores).
+
+Correção: o flash de dano do monstro pintava um retângulo claro por cima do cenário; agora é
+pintado só sobre o sprite.
+
+Não mudou: fórmulas, custos, DPS, tempo do chefe, save. A simulação (`sim3.js`) continua com os
+chefes entre 89% e 98% dos 20 s.
+
 ## 1.2 — combate individual dos aliados
 
 Novo:

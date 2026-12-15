@@ -261,3 +261,117 @@ function monsterFor(stage) {
   if (isBossSt(stage)) return BOSS_KINDS[Math.floor(stage / 10 - 1) % BOSS_KINDS.length];
   return MONSTER_KINDS[(stage * 3 + 1) % MONSTER_KINDS.length];
 }
+
+// ======================================================================== SOM
+// Todos os sons são sintetizados aqui (Web Audio), sem arquivo de áudio.
+// O áudio só liga depois do primeiro toque (regra dos navegadores).
+// O mudo fica em uma chave própria ('cr_mute'), sem mexer no save do jogo.
+const Snd = { ctx: null, master: null, bus: null, mus: null, noise: null, muted: false, last: {}, next: 0, step: 0 };
+try { Snd.muted = localStorage.getItem('cr_mute') === '1'; } catch (e) {}
+
+function sndInit() {
+  try {
+    if (!Snd.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const c = Snd.ctx = new AC();
+      Snd.master = c.createGain(); Snd.master.gain.value = Snd.muted ? 0 : 0.6; Snd.master.connect(c.destination);
+      Snd.bus = c.createGain(); Snd.bus.gain.value = 0.55; Snd.bus.connect(Snd.master);
+      Snd.mus = c.createGain(); Snd.mus.gain.value = 0.14; Snd.mus.connect(Snd.master);
+      const n = c.sampleRate, buf = c.createBuffer(1, n, n), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      Snd.noise = buf;
+    }
+    if (Snd.ctx.state === 'suspended') Snd.ctx.resume();
+  } catch (e) { Snd.ctx = null; }
+}
+
+function sndToggle() {
+  Snd.muted = !Snd.muted;
+  try { localStorage.setItem('cr_mute', Snd.muted ? '1' : '0'); } catch (e) {}
+  if (Snd.master) Snd.master.gain.value = Snd.muted ? 0 : 0.6;
+  if (!Snd.muted) { sndInit(); sfx('click'); }
+}
+
+function tone(f, dur, type, vol, f2, delay, bus) {
+  const c = Snd.ctx; if (!c) return;
+  const t0 = c.currentTime + (delay || 0);
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(f, t0);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(bus || Snd.bus);
+  o.start(t0); o.stop(t0 + dur + 0.03);
+}
+
+function noiseBurst(dur, vol, f1, f2, delay) {
+  const c = Snd.ctx; if (!c || !Snd.noise) return;
+  const t0 = c.currentTime + (delay || 0);
+  const s = c.createBufferSource(); s.buffer = Snd.noise;
+  const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = 1.2;
+  fl.frequency.setValueAtTime(f1, t0);
+  fl.frequency.exponentialRampToValueAtTime(f2 || f1, t0 + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(fl); fl.connect(g); g.connect(Snd.bus);
+  s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.03);
+}
+
+// nome -> [intervalo mínimo entre repetições (s), função que toca]
+const SFX = {
+  tap:    [0.03, () => { noiseBurst(0.07, 0.5, 1800, 600); tone(190, 0.09, 'triangle', 0.35, 90); }],
+  crit:   [0.03, () => { noiseBurst(0.12, 0.6, 3000, 800); tone(520, 0.18, 'square', 0.18, 1040); tone(260, 0.2, 'triangle', 0.4, 100); }],
+  arrow:  [0.05, () => noiseBurst(0.10, 0.22, 4200, 1800)],
+  orb:    [0.06, () => tone(420, 0.2, 'sine', 0.22, 760)],
+  dagger: [0.05, () => noiseBurst(0.06, 0.2, 5200, 3000)],
+  slash:  [0.06, () => noiseBurst(0.12, 0.28, 2400, 700)],
+  hit:    [0.07, () => tone(140, 0.07, 'triangle', 0.22, 70)],
+  coin:   [0.045, () => { tone(1320, 0.07, 'square', 0.1); tone(1980, 0.12, 'square', 0.1, null, 0.05); }],
+  kill:   [0.1, () => { noiseBurst(0.3, 0.5, 1400, 200); tone(330, 0.3, 'sawtooth', 0.15, 80); }],
+  bossIn: [0.5, () => { tone(110, 1.1, 'sawtooth', 0.3, 38); noiseBurst(0.5, 0.4, 300, 80, 0.55); tone(60, 0.5, 'sine', 0.7, 30, 0.55); }],
+  rage:   [0.5, () => { tone(160, 0.7, 'sawtooth', 0.28, 60); noiseBurst(0.5, 0.35, 900, 150); }],
+  bossDie:[0.5, () => { noiseBurst(0.9, 0.7, 1200, 100); tone(220, 0.9, 'sawtooth', 0.25, 40); tone(60, 0.8, 'sine', 0.7, 28); }],
+  win:    [0.5, () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.28, 'triangle', 0.32, null, i * 0.12))],
+  world:  [0.5, () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.4, 'sine', 0.26, null, i * 0.1))],
+  lose:   [0.5, () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.36, 'sawtooth', 0.2, null, i * 0.16))],
+  buy:    [0.05, () => { tone(660, 0.1, 'square', 0.14); tone(990, 0.16, 'square', 0.14, null, 0.07); }],
+  fail:   [0.15, () => tone(150, 0.18, 'square', 0.16, 100)],
+  click:  [0.03, () => tone(700, 0.05, 'triangle', 0.2, 500)],
+  combo:  [0.2, () => [660, 880, 1320].forEach((f, i) => tone(f, 0.14, 'triangle', 0.25, null, i * 0.06))]
+};
+function sfx(name) {
+  if (!Snd.ctx || Snd.muted) return;
+  const s = SFX[name]; if (!s) return;
+  const now = Snd.ctx.currentTime;
+  if (Snd.last[name] !== undefined && now - Snd.last[name] < s[0]) return;
+  Snd.last[name] = now;
+  try { s[1](); } catch (e) {}
+}
+function vib(p) { try { if (!Snd.muted && navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+// música de fundo: arpejo calmo por mundo; mais rápido e grave durante o chefe
+const MUSIC_WORLDS = [
+  { r: 57, s: [0, 3, 5, 7, 10] }, { r: 55, s: [0, 2, 4, 7, 9] }, { r: 52, s: [0, 3, 5, 6, 10] },
+  { r: 59, s: [0, 2, 3, 7, 8] },  { r: 53, s: [0, 3, 5, 7, 10] }, { r: 50, s: [0, 1, 5, 7, 8] },
+  { r: 56, s: [0, 3, 5, 7, 10] }, { r: 60, s: [0, 2, 4, 7, 9] }
+];
+const MUSIC_PAT = [0, 2, 4, 2, 3, 1, 5, 2];
+function musicTick(world, boss) {
+  const c = Snd.ctx;
+  if (!c || Snd.muted || document.hidden) { Snd.next = 0; return; }
+  if (Snd.next < c.currentTime) Snd.next = c.currentTime + 0.05;
+  const m = MUSIC_WORLDS[world % MUSIC_WORLDS.length];
+  const dur = boss ? 0.2 : 0.42;
+  while (Snd.next < c.currentTime + 0.25) {
+    const delay = Snd.next - c.currentTime, k = Snd.step % 8;
+    const p = MUSIC_PAT[k] + (boss && k % 2 ? 1 : 0);
+    const midi = m.r + (boss ? -5 : 0) + m.s[p % 5] + (p >= 5 ? 12 : 0);
+    tone(440 * Math.pow(2, (midi - 69) / 12), dur * 1.6, boss ? 'sawtooth' : 'triangle', boss ? 0.5 : 0.8, null, delay, Snd.mus);
+    if (k === 0) tone(440 * Math.pow(2, (m.r - 12 + (boss ? -5 : 0) - 69) / 12), dur * 7, 'sine', 1.2, null, delay, Snd.mus);
+    Snd.step++; Snd.next += dur;
+  }
+}

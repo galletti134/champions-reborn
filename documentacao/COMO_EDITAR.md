@@ -86,3 +86,10 @@ Ordem de carregamento importa: `core -> art -> battle -> ui -> main`.
 ## Ritmo e tipo de ataque dos aliados (v1.2)
 
 Em `codigo/battle.js`, tabela `ALLY_ATTACK`: `interval` (segundos entre golpes), `kind` (`arrow`, `orb`, `dagger`, `slash`), `color` e `flight` (tempo de voo). Isso só muda o visual e o ritmo; o dano médio vem de `heroDps` em `core.js`. Depois de editar, rode `python3 bundle.py` na pasta `codigo`.
+
+## Sons e animações (v1.3)
+
+- Sons: tabela `SFX` no fim de `core.js` (cada efeito é uma função curta com `tone` e `noiseBurst`).
+  Música: `MUSIC_WORLDS` (nota base e escala por mundo) e `MUSIC_PAT` (padrão do arpejo).
+- Entrada do chefe: `INTRO_TIME` e `LAND_AT` em `battle.js`.
+- Fúria do chefe: limite de 30% em `hitEnemy`. Moedas e faixas: `updateExtras` / `drawBanner`.
