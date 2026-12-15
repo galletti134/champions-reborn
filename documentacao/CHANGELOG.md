@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 1.8 — armadura, aura e custo de renascer
+
+- **Custo para renascer:** 3 milhões de ouro no 1º renascimento, ×1,5 a cada um (`REBIRTH_COST` em core.js).
+  Aparece na tela e no botão; o botão fica bloqueado ("FALTA OURO") enquanto não houver ouro.
+- **Armadura do herói principal (só visual):** sem renascimento = roupas; 1 = enferrujada; 5 = ferro;
+  10 = aço; 20 = prata; 35 = ouro; 50 = lendária (`ARMOR_TIERS` em core.js). Feita por código
+  (recolore o peitoral, ferrugem, brilho de metal que passa) em `armoredSprite` (art.js), sem arte nova.
+- **Aura crescente:** entre um degrau e o seguinte a aura cresce a cada renascimento, na cor do material.
+- Tela de renascer mostra a armadura atual, a próxima e em quantos renascimentos ela chega.
+- Arte real de cada armadura (gerada por IA) fica para depois: veja `AFAZERES.md`.
+
 ## 1.7 — bônus por renascimento
 
 - Cada renascimento dá **+5% de ouro** (`REBIRTH_BONUS` em core.js; vale também para o ganho offline) e

@@ -307,7 +307,7 @@ function drawHeroPanel(px, py, pw, ph) {
     ctx.strokeStyle = 'rgba(255,210,74,0.55)'; ctx.lineWidth = 2; ctx.stroke();
 
     ctx.save();
-    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
+    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(G.tapLevel), aura: '#ffd24a', armor: armorInfo() });
     ctx.restore();
 
     txt(mh.name + (evoTier(G.tapLevel) ? '  ' + '★'.repeat(evoTier(G.tapLevel)) : ''), px + 118, y + 34, 24, '#ffe08a', { weight: 900 });
@@ -559,19 +559,29 @@ function drawRebirthPanel(px, py, pw, ph) {
                px + 36, y + 10, pw - 100, 18, '#d8c8f0', 26) + 10;
   y = wrapText('Você ganha Essência pelos mundos completos nesta rodada, depois do 3º mundo (fase 31 em diante).',
                px + 36, y + 10, pw - 100, 17, '#a898c0', 24) + 16;
-  const gain = essenceGain();
-  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 120, 14); ctx.fill();
-  txt(`Melhor fase desta rodada: ${G.runBest}`, px + 44, y + 40, 20, '#fff', { weight: 800 });
+  const gain = essenceGain(), cost = rebirthCost(), hasGold = G.gold >= cost;
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 160, 14); ctx.fill();
+  txt(`Melhor fase desta rodada: ${G.runBest}`, px + 44, y + 38, 20, '#fff', { weight: 800 });
   txt(gain > 0 ? `Renascer agora: +${Math.round(DMG_BONUS * 100)}% de dano e +${Math.round(REBIRTH_BONUS * 100)}% de ouro (+${gain} Essência)`
-              : 'Ainda não dá: chegue à fase 31', px + 44, y + 80, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
+              : 'Ainda não dá: chegue à fase 31', px + 44, y + 76, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
+  txt(`Custo: ${fmt(cost)} de ouro (você tem ${fmt(G.gold)})`, px + 44, y + 114, 19, hasGold ? '#8aff9a' : '#ffd98a', { weight: 800 });
+  txt(`O custo sobe 50% a cada renascimento`, px + 44, y + 142, 15, '#a898c0');
+  y += 180;
+  // armadura do herói principal
+  const ar = armorInfo(), arNext = ar.nextName;
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 130, 14); ctx.fill();
+  drawHeroSprite(mainHero().sprite, px + 96, y + 118, 104, { t: battle.t, attack: 0, armor: ar });
+  txt(ar.name, px + 190, y + 40, 22, '#ffe08a', { weight: 900 });
+  txt(arNext ? `Próxima: ${arNext} em ${ar.toNext} renascimento(s)` : 'Armadura máxima!', px + 190, y + 74, 16, '#d8c8f0');
+  txt(ar.auraLv > 0 ? `Aura nível ${ar.auraLv}: cresce a cada renascimento` : 'Renasça para ganhar armadura e aura', px + 190, y + 102, 15, '#a898c0');
   y += 150;
   const bx = px + 60, bw = pw - 120, by = y, bh = 96;
   REBIRTH_BTN.x = bx; REBIRTH_BTN.y = by; REBIRTH_BTN.w = bw; REBIRTH_BTN.h = bh;
-  const ok = gain > 0, conf = ui.rebirthConfirm > 0;
+  const ok = gain > 0 && hasGold, conf = ui.rebirthConfirm > 0;
   ctx.fillStyle = !ok ? '#2a1f38' : (conf ? '#a02a2a' : '#6a2a8a');
   roundRect(ctx, bx, by, bw, bh, 16); ctx.fill();
   ctx.strokeStyle = !ok ? '#4a3a5a' : (conf ? '#ff8a8a' : '#d8a0ff'); ctx.lineWidth = 3; ctx.stroke();
-  txt(!ok ? 'RENASCER (bloqueado)' : (conf ? 'TOQUE DE NOVO PARA CONFIRMAR' : 'RENASCER'),
+  txt(!ok ? (gain > 0 ? `FALTA OURO (${fmt(cost)})` : 'RENASCER (bloqueado)') : (conf ? 'TOQUE DE NOVO PARA CONFIRMAR' : `RENASCER · ${fmt(cost)}`),
       bx + bw / 2, by + 58, conf ? 26 : 32, ok ? '#fff' : '#7a6a8a', { align: 'center', weight: 900 });
 }
 

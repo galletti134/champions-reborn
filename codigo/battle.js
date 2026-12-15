@@ -673,7 +673,7 @@ function drawBattle() {
   // ---- principal
   const mh = mainHero();
   const swing = battle.playerSwing || 0;                       // 0..1, decai com o tempo
-  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
+  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost, tier: evoTier(G.tapLevel), aura: '#ffd24a', armor: armorInfo() });
   // anel de destaque sob o principal
   ctx.save();
   ctx.globalAlpha = 0.5 + Math.sin(t * 3) * 0.15;

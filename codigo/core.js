@@ -360,9 +360,33 @@ function essenceGain() {
   const worldsDone = Math.floor((G.runBest - 1) / STAGES_PER_WORLD);
   return Math.max(0, worldsDone - 2);
 }
+// custo em ouro para renascer: 3 milhões no 1º, ×1,5 a cada renascimento (só o custo de renascer)
+const REBIRTH_COST = { base: 3e6, mul: 1.5 };
+const rebirthCost = () => Math.ceil(REBIRTH_COST.base * Math.pow(REBIRTH_COST.mul, G.rebirths || 0));
+const canRebirth = () => essenceGain() >= 1 && G.gold >= rebirthCost();
+
+// armadura do herói principal (só visual): degraus por número de renascimentos.
+// Entre um degrau e o seguinte a aura cresce a cada renascimento.
+const ARMOR_TIERS = [
+  { at: 0,  name: 'Roupas simples',        tint: null,                     aura: null },
+  { at: 1,  name: 'Armadura enferrujada',  tint: 'rgba(150,72,28,0.55)',   aura: '#d98a4a', rust: true },
+  { at: 5,  name: 'Armadura de ferro',     tint: 'rgba(120,128,140,0.55)', aura: '#b8c4d8' },
+  { at: 10, name: 'Armadura de aço',       tint: 'rgba(120,170,215,0.55)', aura: '#7ac8ff', shine: true },
+  { at: 20, name: 'Armadura de prata',     tint: 'rgba(225,232,245,0.60)', aura: '#e8f0ff', shine: true },
+  { at: 35, name: 'Armadura de ouro',      tint: 'rgba(255,200,60,0.60)',  aura: '#ffd24a', shine: true },
+  { at: 50, name: 'Armadura lendária',     tint: 'rgba(190,110,255,0.60)', aura: '#d27bff', shine: true }
+];
+function armorInfo(rebirths) {
+  const r = rebirths === undefined ? (G.rebirths || 0) : rebirths;
+  let i = 0;
+  while (i + 1 < ARMOR_TIERS.length && r >= ARMOR_TIERS[i + 1].at) i++;
+  const t = ARMOR_TIERS[i], nx = ARMOR_TIERS[i + 1];
+  return Object.assign({ idx: i, auraLv: i === 0 ? 0 : Math.min(8, r - t.at),
+    nextName: nx ? nx.name : null, toNext: nx ? nx.at - r : 0 }, t);
+}
 function doRebirth() {
   const gain = essenceGain();
-  if (gain < 1) return false;
+  if (gain < 1 || G.gold < rebirthCost()) return false;
   G.essence += gain; G.rebirths++;
   G.gold = 0; G.stage = 1; G.worldIndex = 0; G.runBest = 1;
   G.tapLevel = 1; G.critLevel = 0;

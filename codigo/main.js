@@ -31,15 +31,16 @@ function tryBuyHero(id) {
 
 function tryRebirth() {
   if (essenceGain() < 1) { toast('CHEGUE À FASE 31 PRIMEIRO'); sfx('fail'); return; }
+  if (G.gold < rebirthCost()) { toast('PRECISA DE ' + fmt(rebirthCost()) + ' DE OURO'); sfx('fail'); return; }
   if (!(ui.rebirthConfirm > 0)) { ui.rebirthConfirm = 4; sfx('click'); return; }   // 1º toque: pede confirmação
-  const gain = essenceGain();
-  doRebirth();
+  const gain = essenceGain(), cost = rebirthCost();
+  if (!doRebirth()) { toast('FALTA OURO PARA RENASCER'); sfx('fail'); ui.rebirthConfirm = 0; return; }
   ui.rebirthConfirm = 0; ui.panel = null;
   battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
   for (const k in allyStates) delete allyStates[k];
   battle.slide = null; battle.freeze = 0;
   spawnEnemy(false);
-  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA', color: '#ffb0e8', age: 0, life: 2.2 };
+  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA · ' + armorInfo().name.toUpperCase(), color: '#ffb0e8', age: 0, life: 2.2 };
   battle.zoom = 1; battle.flash = 0.6; sfx('world'); vib([60, 40, 120]);
   { const a = checkAchievements(); if (a.length) toast(a[0]); }
   saveGame();

@@ -422,9 +422,33 @@ function essenceGain() {
   const worldsDone = Math.floor((G.runBest - 1) / STAGES_PER_WORLD);
   return Math.max(0, worldsDone - 2);
 }
+// custo em ouro para renascer: 3 milhões no 1º, ×1,5 a cada renascimento (só o custo de renascer)
+const REBIRTH_COST = { base: 3e6, mul: 1.5 };
+const rebirthCost = () => Math.ceil(REBIRTH_COST.base * Math.pow(REBIRTH_COST.mul, G.rebirths || 0));
+const canRebirth = () => essenceGain() >= 1 && G.gold >= rebirthCost();
+
+// armadura do herói principal (só visual): degraus por número de renascimentos.
+// Entre um degrau e o seguinte a aura cresce a cada renascimento.
+const ARMOR_TIERS = [
+  { at: 0,  name: 'Roupas simples',        tint: null,                     aura: null },
+  { at: 1,  name: 'Armadura enferrujada',  tint: 'rgba(150,72,28,0.55)',   aura: '#d98a4a', rust: true },
+  { at: 5,  name: 'Armadura de ferro',     tint: 'rgba(120,128,140,0.55)', aura: '#b8c4d8' },
+  { at: 10, name: 'Armadura de aço',       tint: 'rgba(120,170,215,0.55)', aura: '#7ac8ff', shine: true },
+  { at: 20, name: 'Armadura de prata',     tint: 'rgba(225,232,245,0.60)', aura: '#e8f0ff', shine: true },
+  { at: 35, name: 'Armadura de ouro',      tint: 'rgba(255,200,60,0.60)',  aura: '#ffd24a', shine: true },
+  { at: 50, name: 'Armadura lendária',     tint: 'rgba(190,110,255,0.60)', aura: '#d27bff', shine: true }
+];
+function armorInfo(rebirths) {
+  const r = rebirths === undefined ? (G.rebirths || 0) : rebirths;
+  let i = 0;
+  while (i + 1 < ARMOR_TIERS.length && r >= ARMOR_TIERS[i + 1].at) i++;
+  const t = ARMOR_TIERS[i], nx = ARMOR_TIERS[i + 1];
+  return Object.assign({ idx: i, auraLv: i === 0 ? 0 : Math.min(8, r - t.at),
+    nextName: nx ? nx.name : null, toNext: nx ? nx.at - r : 0 }, t);
+}
 function doRebirth() {
   const gain = essenceGain();
-  if (gain < 1) return false;
+  if (gain < 1 || G.gold < rebirthCost()) return false;
   G.essence += gain; G.rebirths++;
   G.gold = 0; G.stage = 1; G.worldIndex = 0; G.runBest = 1;
   G.tapLevel = 1; G.critLevel = 0;
@@ -846,6 +870,57 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
 }
 
 // ---------------------------------------------------------------- herói
+// armadura só visual, feita por código sobre o sprite: recolore o peitoral (mantendo luz e sombra),
+// manchas de ferrugem e brilho de metal que passa. A parte recolorida é guardada em cache.
+const _armorCv = document.createElement('canvas');
+const _armorCache = {};
+function hexRGB(c) { const m = /rgba?\((\d+),(\d+),(\d+)/.exec(c); return m ? [+m[1], +m[2], +m[3]] : [255, 255, 255]; }
+function armorBase(im, W, H, ar) {
+  const key = W + 'x' + H + '|' + ar.at + '|' + (im.src ? im.src.length : 0);
+  if (_armorCache[key] !== undefined) return _armorCache[key];
+  let out = null;
+  try {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    c.drawImage(im, 0, 0, W, H);
+    const id = c.getImageData(0, 0, W, H), d = id.data;
+    const tc = hexRGB(ar.tint), cx = W * 0.47, cy = H * 0.46, rx = W * 0.19, ry = H * 0.21;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4; if (d[i + 3] < 20) continue;
+      const dx = (x - cx) / rx, dy = (y - cy) / ry, e = dx * dx + dy * dy; if (e >= 1) continue;
+      const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx > 0 && (mx - mn) / mx > 0.38 && r > b) continue;           // pele / cabelo / ouro do escudo ficam como estão
+      const f = Math.min(1, (1 - e) * 2.4) * 0.92;
+      const lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255, k = 0.25 + 1.25 * lum;
+      let nr = tc[0] * k, ng = tc[1] * k, nb = tc[2] * k;
+      if (ar.rust) {
+        const hsh = (Math.imul(x * 73856093 ^ y * 19349663, 83492791) >>> 0) % 100;
+        const blob = Math.sin(x * 0.45) * Math.sin(y * 0.38) + Math.sin((x + y) * 0.21);
+        if (blob > 0.55 && hsh < 70) { nr *= 0.55; ng *= 0.42; nb *= 0.3; }
+      }
+      d[i] = r + (Math.min(255, nr) - r) * f; d[i + 1] = g + (Math.min(255, ng) - g) * f; d[i + 2] = b + (Math.min(255, nb) - b) * f;
+    }
+    c.putImageData(id, 0, 0); out = cv;
+  } catch (e) { out = null; }
+  _armorCache[key] = out; return out;
+}
+function armoredSprite(im, w, h, ar, t) {
+  const W = Math.ceil(w), H = Math.ceil(h), base = armorBase(im, W, H, ar);
+  if (!base) return im;
+  if (!ar.shine) return base;
+  if (_armorCv.width !== W || _armorCv.height !== H) { _armorCv.width = W; _armorCv.height = H; }
+  const c = _armorCv.getContext('2d');
+  c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); c.drawImage(base, 0, 0);
+  c.globalCompositeOperation = 'source-atop';
+  const x0 = W * 0.28, bw = W * 0.38, y0 = H * 0.25, bh = H * 0.42;
+  const k = ((t * 0.45) % 1.8) - 0.4, gx = x0 + bw * k;
+  const g = c.createLinearGradient(gx - bw * 0.15, y0, gx + bw * 0.15, y0 + bh);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(x0, y0, bw, bh);
+  c.globalCompositeOperation = 'source-over';
+  return _armorCv;
+}
+
 function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   const im = spr(name);
   if (!im || !im.complete || !im.naturalWidth) return;
@@ -870,6 +945,25 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   ctx.fill();
   ctx.globalAlpha = 1;
 
+  // aura da armadura (renascimentos): cresce a cada renascimento entre um degrau e o outro
+  const ar = opt.armor;
+  if (ar && ar.aura && ar.auraLv > 0) {
+    const lv = ar.auraLv;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const pu = 0.8 + 0.2 * Math.sin(t * 2.4 + ph);
+    const R = h * (0.42 + lv * 0.06) * pu;
+    const g2 = ctx.createRadialGradient(cx, footY - h * 0.5, R * 0.15, cx, footY - h * 0.5, R);
+    g2.addColorStop(0, ar.aura + (lv >= 5 ? 'B0' : '80')); g2.addColorStop(1, ar.aura + '00');
+    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(cx, footY - h * 0.5, R, 0, 7); ctx.fill();
+    ctx.fillStyle = ar.aura;
+    for (let i = 0; i < Math.min(lv, 6); i++) {
+      const a = t * 1.3 + i * (Math.PI * 2 / Math.min(lv, 6));
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * h * 0.30, footY - h * 0.5 + Math.sin(a) * h * 0.46, 3 + (lv > 4 ? 1.5 : 0), 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
   // aura de evolução (níveis 10 / 25 / 50): brilho atrás, pulsando e com faíscas
   const tier = opt.tier || 0;
   if (tier > 0) {
@@ -896,7 +990,7 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   ctx.translate(cx + dir * pulse * 26, footY - hop - pulse * 6);   // dá um passo à frente
   ctx.rotate(dir * pulse * 0.07 + (droop ? 0.05 * Math.sin(ph) : 0));
   ctx.scale(1 + pulse * 0.05 - breathe * 0.4 - droop * 0.02, 1 - pulse * 0.04 + breathe - droop * 0.06);
-  ctx.drawImage(im, -w / 2, -h, w, h);
+  ctx.drawImage(ar && ar.tint ? armoredSprite(im, w, h, ar, t) : im, -w / 2, -h, w, h);
   if (opt.frozen) {
     ctx.fillStyle = 'rgba(150,225,255,0.38)';
     roundRect(ctx, -w * 0.3, -h * 0.98, w * 0.6, h * 0.98, 18); ctx.fill();
@@ -1614,7 +1708,7 @@ function drawBattle() {
   // ---- principal
   const mh = mainHero();
   const swing = battle.playerSwing || 0;                       // 0..1, decai com o tempo
-  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
+  drawHeroSprite(mh.sprite, MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost, tier: evoTier(G.tapLevel), aura: '#ffd24a', armor: armorInfo() });
   // anel de destaque sob o principal
   ctx.save();
   ctx.globalAlpha = 0.5 + Math.sin(t * 3) * 0.15;
@@ -1980,7 +2074,7 @@ function drawHeroPanel(px, py, pw, ph) {
     ctx.strokeStyle = 'rgba(255,210,74,0.55)'; ctx.lineWidth = 2; ctx.stroke();
 
     ctx.save();
-    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(G.tapLevel), aura: '#ffd24a' });
+    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(G.tapLevel), aura: '#ffd24a', armor: armorInfo() });
     ctx.restore();
 
     txt(mh.name + (evoTier(G.tapLevel) ? '  ' + '★'.repeat(evoTier(G.tapLevel)) : ''), px + 118, y + 34, 24, '#ffe08a', { weight: 900 });
@@ -2232,19 +2326,29 @@ function drawRebirthPanel(px, py, pw, ph) {
                px + 36, y + 10, pw - 100, 18, '#d8c8f0', 26) + 10;
   y = wrapText('Você ganha Essência pelos mundos completos nesta rodada, depois do 3º mundo (fase 31 em diante).',
                px + 36, y + 10, pw - 100, 17, '#a898c0', 24) + 16;
-  const gain = essenceGain();
-  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 120, 14); ctx.fill();
-  txt(`Melhor fase desta rodada: ${G.runBest}`, px + 44, y + 40, 20, '#fff', { weight: 800 });
+  const gain = essenceGain(), cost = rebirthCost(), hasGold = G.gold >= cost;
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 160, 14); ctx.fill();
+  txt(`Melhor fase desta rodada: ${G.runBest}`, px + 44, y + 38, 20, '#fff', { weight: 800 });
   txt(gain > 0 ? `Renascer agora: +${Math.round(DMG_BONUS * 100)}% de dano e +${Math.round(REBIRTH_BONUS * 100)}% de ouro (+${gain} Essência)`
-              : 'Ainda não dá: chegue à fase 31', px + 44, y + 80, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
+              : 'Ainda não dá: chegue à fase 31', px + 44, y + 76, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
+  txt(`Custo: ${fmt(cost)} de ouro (você tem ${fmt(G.gold)})`, px + 44, y + 114, 19, hasGold ? '#8aff9a' : '#ffd98a', { weight: 800 });
+  txt(`O custo sobe 50% a cada renascimento`, px + 44, y + 142, 15, '#a898c0');
+  y += 180;
+  // armadura do herói principal
+  const ar = armorInfo(), arNext = ar.nextName;
+  ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 130, 14); ctx.fill();
+  drawHeroSprite(mainHero().sprite, px + 96, y + 118, 104, { t: battle.t, attack: 0, armor: ar });
+  txt(ar.name, px + 190, y + 40, 22, '#ffe08a', { weight: 900 });
+  txt(arNext ? `Próxima: ${arNext} em ${ar.toNext} renascimento(s)` : 'Armadura máxima!', px + 190, y + 74, 16, '#d8c8f0');
+  txt(ar.auraLv > 0 ? `Aura nível ${ar.auraLv}: cresce a cada renascimento` : 'Renasça para ganhar armadura e aura', px + 190, y + 102, 15, '#a898c0');
   y += 150;
   const bx = px + 60, bw = pw - 120, by = y, bh = 96;
   REBIRTH_BTN.x = bx; REBIRTH_BTN.y = by; REBIRTH_BTN.w = bw; REBIRTH_BTN.h = bh;
-  const ok = gain > 0, conf = ui.rebirthConfirm > 0;
+  const ok = gain > 0 && hasGold, conf = ui.rebirthConfirm > 0;
   ctx.fillStyle = !ok ? '#2a1f38' : (conf ? '#a02a2a' : '#6a2a8a');
   roundRect(ctx, bx, by, bw, bh, 16); ctx.fill();
   ctx.strokeStyle = !ok ? '#4a3a5a' : (conf ? '#ff8a8a' : '#d8a0ff'); ctx.lineWidth = 3; ctx.stroke();
-  txt(!ok ? 'RENASCER (bloqueado)' : (conf ? 'TOQUE DE NOVO PARA CONFIRMAR' : 'RENASCER'),
+  txt(!ok ? (gain > 0 ? `FALTA OURO (${fmt(cost)})` : 'RENASCER (bloqueado)') : (conf ? 'TOQUE DE NOVO PARA CONFIRMAR' : `RENASCER · ${fmt(cost)}`),
       bx + bw / 2, by + 58, conf ? 26 : 32, ok ? '#fff' : '#7a6a8a', { align: 'center', weight: 900 });
 }
 
@@ -2463,15 +2567,16 @@ function tryBuyHero(id) {
 
 function tryRebirth() {
   if (essenceGain() < 1) { toast('CHEGUE À FASE 31 PRIMEIRO'); sfx('fail'); return; }
+  if (G.gold < rebirthCost()) { toast('PRECISA DE ' + fmt(rebirthCost()) + ' DE OURO'); sfx('fail'); return; }
   if (!(ui.rebirthConfirm > 0)) { ui.rebirthConfirm = 4; sfx('click'); return; }   // 1º toque: pede confirmação
-  const gain = essenceGain();
-  doRebirth();
+  const gain = essenceGain(), cost = rebirthCost();
+  if (!doRebirth()) { toast('FALTA OURO PARA RENASCER'); sfx('fail'); ui.rebirthConfirm = 0; return; }
   ui.rebirthConfirm = 0; ui.panel = null;
   battle.shots.length = 0; battle.coins.length = 0; battle.fx.length = 0;
   for (const k in allyStates) delete allyStates[k];
   battle.slide = null; battle.freeze = 0;
   spawnEnemy(false);
-  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA', color: '#ffb0e8', age: 0, life: 2.2 };
+  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA · ' + armorInfo().name.toUpperCase(), color: '#ffb0e8', age: 0, life: 2.2 };
   battle.zoom = 1; battle.flash = 0.6; sfx('world'); vib([60, 40, 120]);
   { const a = checkAchievements(); if (a.length) toast(a[0]); }
   saveGame();
