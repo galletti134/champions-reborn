@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 1.2 — combate individual dos aliados
+
+Novo:
+- Cada aliado ataca no próprio ritmo e com o próprio tipo de ataque:
+  flecha (Lyra), orbe (Eldrin, Siria, Nyx), adaga (Vex) e golpe (Malok, Brann, Zara).
+- Cada golpe tem projétil, número de dano colorido e efeito de impacto.
+- Dano por golpe = DPS do herói x intervalo do ataque, então o DPS médio e o balanceamento
+  continuam os mesmos.
+- Tabela editável em `codigo/battle.js` (`ALLY_ATTACK`: intervalo, tipo, cor, tempo de voo).
+
+Regra do chefe: ao acabar os 20 s não saem golpes novos, mas os projéteis já no ar ainda contam.
+Medido (fase 80, 8 aliados): tempo médio de morte do chefe 18,7 s -> cerca de 19,0 s.
+No limite de 20 s a versão nova ficou até 0,3 s mais permissiva para o jogador.
+Simulação (`sim3.js`) inalterada. Chave de save inalterada (`champions_reborn_v3`).
+
 ## 1.1 — correções (sem mudar balanceamento nem save)
 
 Corrigido:

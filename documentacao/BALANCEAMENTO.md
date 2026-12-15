@@ -28,7 +28,11 @@ const BAL = {
 };
 ```
 
-## Resultado da simulação (inalterado na v1.1)
+## Golpes dos aliados (v1.2)
+
+Cada aliado ataca em intervalos fixos (`ALLY_ATTACK` em `battle.js`) com dano = DPS x intervalo. A média é a mesma de antes; só o ritmo muda. Projéteis em voo no fim dos 20 s do chefe ainda contam.
+
+## Resultado da simulação (inalterado na v1.1 e v1.2)
 
 A simulação cobre as fases 10 a 90. O jogo tem 8 cenários, mas a dificuldade não para no
 mundo 8: `worldOf()` repete o visual e `worldLevel()` continua subindo.

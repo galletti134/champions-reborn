@@ -82,3 +82,7 @@ Ordem de carregamento importa: `core -> art -> battle -> ui -> main`.
   isso quebra a dificuldade a partir do mundo 9.
 - Depois de qualquer edição, **sempre** rode `node --check arquivo.js` para pegar
   erro de sintaxe antes de abrir no navegador.
+
+## Ritmo e tipo de ataque dos aliados (v1.2)
+
+Em `codigo/battle.js`, tabela `ALLY_ATTACK`: `interval` (segundos entre golpes), `kind` (`arrow`, `orb`, `dagger`, `slash`), `color` e `flight` (tempo de voo). Isso só muda o visual e o ritmo; o dano médio vem de `heroDps` em `core.js`. Depois de editar, rode `python3 bundle.py` na pasta `codigo`.
