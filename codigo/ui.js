@@ -509,7 +509,7 @@ function drawRelicsPanel(px, py, pw, ph) {
     txt(lv ? `+${bonus} ${r.desc}` : `${r.desc}: ainda sem nível`, px + 130, y + 70, 16, lv ? '#a8e0b0' : '#6a5a82');
     y += 112;
   }
-  txt(`Bônus de Essência: +${Math.round(ESSENCE_BONUS * G.essence * 100)}% de dano`, px + 36, y + 24, 18, '#ffb0e8', { weight: 800 });
+  txt(`Bônus de renascimentos: +${Math.round(DMG_BONUS * (G.rebirths||0) * 100)}% de dano`, px + 36, y + 24, 18, '#ffb0e8', { weight: 800 });
 }
 
 // ------------------------------------------------------- missões / conquistas
@@ -552,17 +552,17 @@ const REBIRTH_BTN = { x: 90, y: 700, w: 0, h: 96 };
 function drawRebirthPanel(px, py, pw, ph) {
   let y = py + 104;
   txt(`ESSÊNCIA: ${G.essence}`, px + 36, y + 20, 30, '#ffb0e8', { weight: 900 });
-  txt(`bônus atual: +${Math.round(ESSENCE_BONUS * G.essence * 100)}% de dano (toque e aliados)`, px + 36, y + 52, 18, '#e8c8f0');
+  txt(`bônus atual: +${Math.round(DMG_BONUS * (G.rebirths||0) * 100)}% de dano (toque e aliados)`, px + 36, y + 52, 18, '#e8c8f0');
   txt(`${G.rebirths || 0} renascimento(s): +${Math.round(REBIRTH_BONUS * (G.rebirths || 0) * 100)}% de ouro`, px + 36, y + 76, 18, '#ffd98a');
   y += 100;
-  y = wrapText('Renascer volta você para a fase 1 sem ouro, melhorias e aliados, mas ganha Essência: cada uma dá +3% de dano para sempre. Cada renascimento também dá +5% de ouro. Relíquias, conquistas e missões ficam.',
+  y = wrapText('Renascer volta você para a fase 1 sem ouro, melhorias e aliados, mas cada renascimento dá +3% de dano (toque e aliados) e +5% de ouro, para sempre (10 renascimentos = +30% de dano e +50% de ouro). Relíquias, conquistas e missões ficam.',
                px + 36, y + 10, pw - 100, 18, '#d8c8f0', 26) + 10;
   y = wrapText('Você ganha Essência pelos mundos completos nesta rodada, depois do 3º mundo (fase 31 em diante).',
                px + 36, y + 10, pw - 100, 17, '#a898c0', 24) + 16;
   const gain = essenceGain();
   ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 120, 14); ctx.fill();
   txt(`Melhor fase desta rodada: ${G.runBest}`, px + 44, y + 40, 20, '#fff', { weight: 800 });
-  txt(gain > 0 ? `Renascer agora: +${gain} Essência (+${Math.round(gain * ESSENCE_BONUS * 100)}% de dano) e +${Math.round(REBIRTH_BONUS * 100)}% de ouro`
+  txt(gain > 0 ? `Renascer agora: +${Math.round(DMG_BONUS * 100)}% de dano e +${Math.round(REBIRTH_BONUS * 100)}% de ouro (+${gain} Essência)`
               : 'Ainda não dá: chegue à fase 31', px + 44, y + 80, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
   y += 150;
   const bx = px + 60, bw = pw - 120, by = y, bh = 96;

@@ -342,8 +342,8 @@ function relicMul(id) {
   const r = RELICS.find(x => x.id === id);
   return 1 + (r ? r.per : 0) * relicLv(id);
 }
-const ESSENCE_BONUS = 0.03;                       // +3% de dano (toque e aliados) por essência
-const essenceMul = () => 1 + ESSENCE_BONUS * G.essence;
+const DMG_BONUS = 0.03;                           // +3% de dano (toque e aliados) por RENASCIMENTO
+const essenceMul = () => 1 + DMG_BONUS * (G.rebirths || 0);
 const REBIRTH_BONUS = 0.05;                       // +5% de ouro por renascimento
 const rebirthMul = () => 1 + REBIRTH_BONUS * (G.rebirths || 0);   // só ouro
 const tapMul  = () => relicMul('toque')   * essenceMul();

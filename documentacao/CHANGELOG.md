@@ -3,7 +3,7 @@
 ## 1.7 — bônus por renascimento
 
 - Cada renascimento dá **+5% de ouro** (`REBIRTH_BONUS` em core.js; vale também para o ganho offline) e
-  cada Essência dá **+3% de dano** de toque e aliados (`ESSENCE_BONUS`, antes 15%). A prévia de renascer
+  **+3% de dano** de toque e aliados (`DMG_BONUS`; antes cada Essência dava +15%). A Essência continua sendo contada, mas não dá mais dano. A prévia de renascer
   mostra os dois. Aparece em MAIS > RENASCER.
 - Dano do toque base (7%) e demais valores: sem mudança.
 - **Correção:** em MELHORIAS o "→ no próximo" do ATAQUE ignorava os bônus (Essência, relíquias, renascimentos) e mostrava um valor menor que o atual (ex.: 24 → 18). Agora mostra o dano real do próximo nível.
