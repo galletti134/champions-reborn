@@ -217,7 +217,8 @@ const BAL = {
   tapDmgMul: 1.07, tapCostMul: 1.22,
   critChanceBase: 0.05, critPerLevel: 0.03, critMax: 0.50, critMult: 2,
   critCostBase: 80, critCostMul: 1.30,
-  heroDpsFactor: 0.55,          // DPS do herói = 55% do HP da fase em que aparece
+  heroDpsFactor: 0.45,          // DPS do herói = 45% do HP da fase em que aparece (era 55%)
+  tapAllyShare: 0.001,          // cada nível do ATAQUE soma 0,1% do DPS dos aliados a cada clique
   heroCostKills: 4              // custo de recrutar = 4 mortes nessa fase
 };
 // dentro do mundo o HP cresce 30%; ao trocar de mundo o HP multiplica
@@ -242,7 +243,7 @@ function tapDmg() {
 // valor do próximo nível (para mostrar na tela)
 function tapDmgNext() {
   const cur = tapDmg();
-  return Math.round(Math.max(cur + 1, Math.round(cur * BAL.tapDmgMul)) * tapMul());   // já com os bônus (Essência, relíquias, renascimentos)
+  return Math.round(Math.max(cur + 1, Math.round(cur * BAL.tapDmgMul)) * tapMul() + tapAllyPart(G.tapLevel + 1));   // já com os bônus
 }
 const tapCost  = () => Math.ceil(10 * Math.pow(BAL.tapCostMul, G.tapLevel - 1));
 const bossTime = () => BAL.bossTime;
@@ -292,7 +293,10 @@ function clickDamageAvg() {
 
 // dano do clique do jogador — SEM arredondar (a casa decimal importa nos
 // primeiros níveis, senão comprar 3 níveis não muda nada na tela)
-function clickDamage() { return Math.round(tapDmg() * tapMul()); }
+// parte do clique que acompanha os aliados: cresce com o nível do ATAQUE (os bônus de Essência/renascimento
+// já entram no DPS dos aliados; aqui só a relíquia de toque)
+const tapAllyPart = lv => totalDps() * BAL.tapAllyShare * Math.max(0, lv - 1) * relicMul('toque');
+function clickDamage() { return Math.round(tapDmg() * tapMul() + tapAllyPart(G.tapLevel)); }
 function worldOf(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) % WORLDS.length; }
 function worldNumber(stage) { return Math.floor((stage - 1) / STAGES_PER_WORLD) + 1; }
 function stageInWorld(stage) { return ((stage - 1) % STAGES_PER_WORLD) + 1; }
