@@ -2,7 +2,7 @@
 
 ## 1.8 — armadura, aura e custo de renascer
 
-- **Custo para renascer:** 3 milhões de ouro no 1º renascimento, ×1,5 a cada um (`REBIRTH_COST` em core.js).
+- **Custo para renascer:** 3 milhões de ouro no 1º renascimento, ×1,2 a cada um (testado em simulação: 1,5 era pesado demais para quem renasce cedo) (`REBIRTH_COST` em core.js).
   Aparece na tela e no botão; o botão fica bloqueado ("FALTA OURO") enquanto não houver ouro.
 - **Armadura do herói principal (só visual):** sem renascimento = roupas; 1 = enferrujada; 5 = ferro;
   10 = aço; 20 = prata; 35 = ouro; 50 = lendária (`ARMOR_TIERS` em core.js). Feita por código

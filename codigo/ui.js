@@ -565,7 +565,7 @@ function drawRebirthPanel(px, py, pw, ph) {
   txt(gain > 0 ? `Renascer agora: +${Math.round(DMG_BONUS * 100)}% de dano e +${Math.round(REBIRTH_BONUS * 100)}% de ouro (+${gain} Essência)`
               : 'Ainda não dá: chegue à fase 31', px + 44, y + 76, 19, gain > 0 ? '#8aff9a' : '#ff9a8a', { weight: 800 });
   txt(`Custo: ${fmt(cost)} de ouro (você tem ${fmt(G.gold)})`, px + 44, y + 114, 19, hasGold ? '#8aff9a' : '#ffd98a', { weight: 800 });
-  txt(`O custo sobe 50% a cada renascimento`, px + 44, y + 142, 15, '#a898c0');
+  txt(`O custo sobe 20% a cada renascimento`, px + 44, y + 142, 15, '#a898c0');
   y += 180;
   // armadura do herói principal
   const ar = armorInfo(), arNext = ar.nextName;

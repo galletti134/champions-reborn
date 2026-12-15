@@ -360,8 +360,8 @@ function essenceGain() {
   const worldsDone = Math.floor((G.runBest - 1) / STAGES_PER_WORLD);
   return Math.max(0, worldsDone - 2);
 }
-// custo em ouro para renascer: 3 milhões no 1º, ×1,5 a cada renascimento (só o custo de renascer)
-const REBIRTH_COST = { base: 3e6, mul: 1.5 };
+// custo em ouro para renascer: 3 milhões no 1º, ×1,2 a cada renascimento (só o custo de renascer)
+const REBIRTH_COST = { base: 3e6, mul: 1.2 };
 const rebirthCost = () => Math.ceil(REBIRTH_COST.base * Math.pow(REBIRTH_COST.mul, G.rebirths || 0));
 const canRebirth = () => essenceGain() >= 1 && G.gold >= rebirthCost();
 
