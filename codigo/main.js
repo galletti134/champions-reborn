@@ -40,7 +40,7 @@ function tryRebirth() {
   for (const k in allyStates) delete allyStates[k];
   battle.slide = null; battle.freeze = 0;
   spawnEnemy(false);
-  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA · ' + armorInfo().name.toUpperCase(), color: '#ffb0e8', age: 0, life: 2.2 };
+  battle.banner = { title: 'RENASCEU!', sub: '+' + gain + ' ESSÊNCIA · ' + kaelInfo().name.toUpperCase(), color: '#ffb0e8', age: 0, life: 2.2 };
   battle.zoom = 1; battle.flash = 0.6; sfx('world'); vib([60, 40, 120]);
   { const a = checkAchievements(); if (a.length) toast(a[0]); }
   saveGame();
@@ -51,8 +51,9 @@ function tryUpgrade(id) {
     const c = tapCost();
     if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }
     G.gold -= c; G.tapLevel++; sfx('buy');
-    toast(evoTier(G.tapLevel) > evoTier(G.tapLevel - 1) ? 'KAEL EVOLUIU! ' + '★'.repeat(evoTier(G.tapLevel)) : 'TOQUE Nv ' + G.tapLevel);
-    if (evoTier(G.tapLevel) > evoTier(G.tapLevel - 1)) { sfx('world'); battle.zoom = 0.8; }
+    const up = kaelTierAt(G.tapLevel) > kaelTierAt(G.tapLevel - 1);
+    toast(up ? 'NOVA ARMADURA! ' + kaelInfo().name.toUpperCase() : 'TOQUE Nv ' + G.tapLevel);
+    if (up) { sfx('world'); battle.zoom = 0.8; spawnParticles(MAIN_SLOT.x, GROUND_Y - 120, '#ffd24a', 28); }
   } else if (id === 'crit') {
     const c = critCost();
     if (G.gold < c) { toast('OURO INSUFICIENTE'); sfx('fail'); return; }

@@ -365,25 +365,30 @@ const REBIRTH_COST = { base: 3e6, mul: 1.2 };
 const rebirthCost = () => Math.ceil(REBIRTH_COST.base * Math.pow(REBIRTH_COST.mul, G.rebirths || 0));
 const canRebirth = () => essenceGain() >= 1 && G.gold >= rebirthCost();
 
-// armadura do herói principal (só visual): degraus por número de renascimentos.
-// Entre um degrau e o seguinte a aura cresce a cada renascimento.
-const ARMOR_TIERS = [
-  { at: 0,  name: 'Roupas simples',        tint: null,                     aura: null },
-  { at: 1,  name: 'Armadura enferrujada',  tint: 'rgba(150,72,28,0.55)',   aura: '#d98a4a', rust: true },
-  { at: 5,  name: 'Armadura de ferro',     tint: 'rgba(120,128,140,0.55)', aura: '#b8c4d8' },
-  { at: 10, name: 'Armadura de aço',       tint: 'rgba(120,170,215,0.55)', aura: '#7ac8ff', shine: true },
-  { at: 20, name: 'Armadura de prata',     tint: 'rgba(225,232,245,0.60)', aura: '#e8f0ff', shine: true },
-  { at: 35, name: 'Armadura de ouro',      tint: 'rgba(255,200,60,0.60)',  aura: '#ffd24a', shine: true },
-  { at: 50, name: 'Armadura lendária',     tint: 'rgba(190,110,255,0.60)', aura: '#d27bff', shine: true }
+// visual do herói principal: troca a cada 15 níveis do ATAQUE. Com as roupas simples (níveis 1 a 14) a aura
+// muda nos renascimentos 1 a 4 (verde, azul, roxa, dourada). Só visual; as imagens são assets/kael-XX.webp.
+const KAEL_TIERS = [
+  { lv: 0,   key: '00', name: 'Visual inicial' },
+  { lv: 15,  key: '05', name: 'Armadura de Ferro' },
+  { lv: 30,  key: '10', name: 'Armadura Real' },
+  { lv: 45,  key: '15', name: 'Armadura Arcana' },
+  { lv: 60,  key: '20', name: 'Armadura Sombria' },
+  { lv: 75,  key: '25', name: 'Armadura Celestial' },
+  { lv: 90,  key: '30', name: 'Armadura Lendária' },
+  { lv: 105, key: '35', name: 'Armadura Glacial' },
+  { lv: 120, key: '40', name: 'Armadura Demoníaca' },
+  { lv: 135, key: '45', name: 'Armadura Divina' },
+  { lv: 150, key: '50', name: 'Armadura Suprema' }
 ];
-function armorInfo(rebirths) {
-  const r = rebirths === undefined ? (G.rebirths || 0) : rebirths;
-  let i = 0;
-  while (i + 1 < ARMOR_TIERS.length && r >= ARMOR_TIERS[i + 1].at) i++;
-  const t = ARMOR_TIERS[i], nx = ARMOR_TIERS[i + 1];
-  return Object.assign({ idx: i, auraLv: i === 0 ? 0 : Math.min(8, r - t.at),
-    nextName: nx ? nx.name : null, toNext: nx ? nx.at - r : 0 }, t);
+const KAEL_AURAS = ['Aura verde', 'Aura azul', 'Aura roxa', 'Aura dourada'];
+const kaelTierAt = lv => Math.min(KAEL_TIERS.length - 1, Math.floor(Math.max(0, lv) / 15));
+function kaelInfo(lv) {
+  const l = lv === undefined ? G.tapLevel : lv, i = kaelTierAt(l), t = KAEL_TIERS[i], nx = KAEL_TIERS[i + 1];
+  const reb = Math.min(4, G.rebirths || 0), aura = i === 0 && reb >= 1;
+  return { idx: i, sprite: 'kael-' + (aura ? '0' + reb : t.key), name: aura ? 'Roupas · ' + KAEL_AURAS[reb - 1] : t.name,
+           nextName: nx ? nx.name : null, toNext: nx ? nx.lv - l : 0 };
 }
+const kaelSprite = () => kaelInfo().sprite;
 function doRebirth() {
   const gain = essenceGain();
   if (gain < 1 || G.gold < rebirthCost()) return false;

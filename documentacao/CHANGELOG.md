@@ -1,15 +1,20 @@
 # Histórico de versões
 
-## 1.8 — armadura, aura e custo de renascer
+## 1.8 — armaduras do herói principal e custo de renascer
 
-- **Custo para renascer:** 3 milhões de ouro no 1º renascimento, ×1,2 a cada um (testado em simulação: 1,5 era pesado demais para quem renasce cedo) (`REBIRTH_COST` em core.js).
-  Aparece na tela e no botão; o botão fica bloqueado ("FALTA OURO") enquanto não houver ouro.
-- **Armadura do herói principal (só visual):** sem renascimento = roupas; 1 = enferrujada; 5 = ferro;
-  10 = aço; 20 = prata; 35 = ouro; 50 = lendária (`ARMOR_TIERS` em core.js). Feita por código
-  (recolore o peitoral, ferrugem, brilho de metal que passa) em `armoredSprite` (art.js), sem arte nova.
-- **Aura crescente:** entre um degrau e o seguinte a aura cresce a cada renascimento, na cor do material.
-- Tela de renascer mostra a armadura atual, a próxima e em quantos renascimentos ela chega.
-- Arte real de cada armadura (gerada por IA) fica para depois: veja `AFAZERES.md`.
+- **Armaduras novas (arte feita por você com IA, limpa e ampliada):** o herói principal troca de visual a
+  cada **15 níveis do ATAQUE**: roupas, Ferro (15), Real (30), Arcana (45), Sombria (60), Celestial (75),
+  Lendária (90), Glacial (105), Demoníaca (120), Divina (135) e Suprema (150). Com as roupas simples
+  (níveis 1 a 14), os renascimentos 1 a 4 trocam a aura (verde, azul, roxa, dourada). Ao renascer o ATAQUE
+  volta ao nível 1, então a armadura recomeça. Só visual; lista em `KAEL_TIERS` (core.js), imagens em
+  `codigo/assets/kael-XX.webp` (15 arquivos). Ao ganhar uma armadura aparece "NOVA ARMADURA!".
+- Substitui as estrelas ★ do herói principal e a armadura por código da primeira versão.
+- **Custo para renascer:** 3 milhões de ouro no 1º renascimento, ×1,2 a cada um (`REBIRTH_COST` em core.js;
+  na simulação, ×1,5 era pesado demais para quem renasce cedo). Aparece na tela e no botão, que fica
+  bloqueado ("FALTA OURO") enquanto não houver ouro.
+- A tela de renascer mostra o visual atual e quando chega o próximo.
+- As imagens têm baixa resolução (recortadas de uma folha) e alguns pés/bordas ainda estão cortados;
+  trocar pelas versões grandes quando forem geradas: ver `AFAZERES.md`.
 
 ## 1.7 — bônus por renascimento
 

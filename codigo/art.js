@@ -7,7 +7,7 @@
 const IMG = {};
 const SPRITE_LIST = [
   'boss-dragao','boss-rei-goblin','boss-demonio','mon-goblin','mon-esqueleto','mon-orco','mon-golem',
-  'hero-kael','hero-lyra','hero-eldrin','hero-vex','hero-siria','hero-malok',
+  'hero-kael','kael-00','kael-01','kael-02','kael-03','kael-04','kael-05','kael-10','kael-15','kael-20','kael-25','kael-30','kael-35','kael-40','kael-45','kael-50','hero-lyra','hero-eldrin','hero-vex','hero-siria','hero-malok',
   'hero-brann','hero-nyx','hero-zara',
   'bg-floresta','bg-deserto','bg-gelo','bg-vulcao','bg-abismo','bg-ruinas','bg-caverna','bg-ceu'
 ];
@@ -17,7 +17,7 @@ function loadAssets(cb) {
     const im = new Image();
     im.onload = () => { loadedCount++; if (loadedCount === SPRITE_LIST.length) cb(); };
     im.onerror = () => { loadedCount++; if (loadedCount === SPRITE_LIST.length) cb(); };
-    im.src = 'assets/' + (n.startsWith('bg-') ? n + '.jpg' : n + '.png');
+    im.src = 'assets/' + (n.startsWith('bg-') ? n + '.jpg' : n.startsWith('kael-') ? n + '.webp' : n + '.png');
     IMG[n] = im;
   });
 }
@@ -163,57 +163,6 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
 }
 
 // ---------------------------------------------------------------- herói
-// armadura só visual, feita por código sobre o sprite: recolore o peitoral (mantendo luz e sombra),
-// manchas de ferrugem e brilho de metal que passa. A parte recolorida é guardada em cache.
-const _armorCv = document.createElement('canvas');
-const _armorCache = {};
-function hexRGB(c) { const m = /rgba?\((\d+),(\d+),(\d+)/.exec(c); return m ? [+m[1], +m[2], +m[3]] : [255, 255, 255]; }
-function armorBase(im, W, H, ar) {
-  const key = W + 'x' + H + '|' + ar.at + '|' + (im.src ? im.src.length : 0);
-  if (_armorCache[key] !== undefined) return _armorCache[key];
-  let out = null;
-  try {
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const c = cv.getContext('2d');
-    c.drawImage(im, 0, 0, W, H);
-    const id = c.getImageData(0, 0, W, H), d = id.data;
-    const tc = hexRGB(ar.tint), cx = W * 0.47, cy = H * 0.46, rx = W * 0.19, ry = H * 0.21;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4; if (d[i + 3] < 20) continue;
-      const dx = (x - cx) / rx, dy = (y - cy) / ry, e = dx * dx + dy * dy; if (e >= 1) continue;
-      const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (mx > 0 && (mx - mn) / mx > 0.38 && r > b) continue;           // pele / cabelo / ouro do escudo ficam como estão
-      const f = Math.min(1, (1 - e) * 2.4) * 0.92;
-      const lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255, k = 0.25 + 1.25 * lum;
-      let nr = tc[0] * k, ng = tc[1] * k, nb = tc[2] * k;
-      if (ar.rust) {
-        const hsh = (Math.imul(x * 73856093 ^ y * 19349663, 83492791) >>> 0) % 100;
-        const blob = Math.sin(x * 0.45) * Math.sin(y * 0.38) + Math.sin((x + y) * 0.21);
-        if (blob > 0.55 && hsh < 70) { nr *= 0.55; ng *= 0.42; nb *= 0.3; }
-      }
-      d[i] = r + (Math.min(255, nr) - r) * f; d[i + 1] = g + (Math.min(255, ng) - g) * f; d[i + 2] = b + (Math.min(255, nb) - b) * f;
-    }
-    c.putImageData(id, 0, 0); out = cv;
-  } catch (e) { out = null; }
-  _armorCache[key] = out; return out;
-}
-function armoredSprite(im, w, h, ar, t) {
-  const W = Math.ceil(w), H = Math.ceil(h), base = armorBase(im, W, H, ar);
-  if (!base) return im;
-  if (!ar.shine) return base;
-  if (_armorCv.width !== W || _armorCv.height !== H) { _armorCv.width = W; _armorCv.height = H; }
-  const c = _armorCv.getContext('2d');
-  c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); c.drawImage(base, 0, 0);
-  c.globalCompositeOperation = 'source-atop';
-  const x0 = W * 0.28, bw = W * 0.38, y0 = H * 0.25, bh = H * 0.42;
-  const k = ((t * 0.45) % 1.8) - 0.4, gx = x0 + bw * k;
-  const g = c.createLinearGradient(gx - bw * 0.15, y0, gx + bw * 0.15, y0 + bh);
-  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = g; c.fillRect(x0, y0, bw, bh);
-  c.globalCompositeOperation = 'source-over';
-  return _armorCv;
-}
-
 function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   const im = spr(name);
   if (!im || !im.complete || !im.naturalWidth) return;
@@ -238,25 +187,6 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  // aura da armadura (renascimentos): cresce a cada renascimento entre um degrau e o outro
-  const ar = opt.armor;
-  if (ar && ar.aura && ar.auraLv > 0) {
-    const lv = ar.auraLv;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const pu = 0.8 + 0.2 * Math.sin(t * 2.4 + ph);
-    const R = h * (0.42 + lv * 0.06) * pu;
-    const g2 = ctx.createRadialGradient(cx, footY - h * 0.5, R * 0.15, cx, footY - h * 0.5, R);
-    g2.addColorStop(0, ar.aura + (lv >= 5 ? 'B0' : '80')); g2.addColorStop(1, ar.aura + '00');
-    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(cx, footY - h * 0.5, R, 0, 7); ctx.fill();
-    ctx.fillStyle = ar.aura;
-    for (let i = 0; i < Math.min(lv, 6); i++) {
-      const a = t * 1.3 + i * (Math.PI * 2 / Math.min(lv, 6));
-      ctx.globalAlpha = 0.75;
-      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * h * 0.30, footY - h * 0.5 + Math.sin(a) * h * 0.46, 3 + (lv > 4 ? 1.5 : 0), 0, 7); ctx.fill();
-    }
-    ctx.restore();
-  }
   // aura de evolução (níveis 10 / 25 / 50): brilho atrás, pulsando e com faíscas
   const tier = opt.tier || 0;
   if (tier > 0) {
@@ -283,7 +213,7 @@ function drawHeroSprite(name, cx, footY, pxHeight, opt) {
   ctx.translate(cx + dir * pulse * 26, footY - hop - pulse * 6);   // dá um passo à frente
   ctx.rotate(dir * pulse * 0.07 + (droop ? 0.05 * Math.sin(ph) : 0));
   ctx.scale(1 + pulse * 0.05 - breathe * 0.4 - droop * 0.02, 1 - pulse * 0.04 + breathe - droop * 0.06);
-  ctx.drawImage(ar && ar.tint ? armoredSprite(im, w, h, ar, t) : im, -w / 2, -h, w, h);
+  ctx.drawImage(im, -w / 2, -h, w, h);
   if (opt.frozen) {
     ctx.fillStyle = 'rgba(150,225,255,0.38)';
     roundRect(ctx, -w * 0.3, -h * 0.98, w * 0.6, h * 0.98, 18); ctx.fill();

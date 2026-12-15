@@ -307,10 +307,10 @@ function drawHeroPanel(px, py, pw, ph) {
     ctx.strokeStyle = 'rgba(255,210,74,0.55)'; ctx.lineWidth = 2; ctx.stroke();
 
     ctx.save();
-    drawHeroSprite(mh.sprite, px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0, tier: evoTier(G.tapLevel), aura: '#ffd24a', armor: armorInfo() });
+    drawHeroSprite(kaelSprite(), px + 74, y + rowH - 22, 84, { t: battle.t, attack: 0 });
     ctx.restore();
 
-    txt(mh.name + (evoTier(G.tapLevel) ? '  ' + '★'.repeat(evoTier(G.tapLevel)) : ''), px + 118, y + 34, 24, '#ffe08a', { weight: 900 });
+    txt(mh.name + '  ·  ' + kaelInfo().name, px + 118, y + 34, 22, '#ffe08a', { weight: 900 });
     txt(`Nv ${G.tapLevel} · ${fmtDmg(clickDamage())} por clique · ${Math.round(critChance()*100)}% crit`,
         px + 118, y + 60, 15, '#ffe08a');
 
@@ -568,12 +568,12 @@ function drawRebirthPanel(px, py, pw, ph) {
   txt(`O custo sobe 20% a cada renascimento`, px + 44, y + 142, 15, '#a898c0');
   y += 180;
   // armadura do herói principal
-  const ar = armorInfo(), arNext = ar.nextName;
+  const ar = kaelInfo(), arNext = ar.nextName;
   ctx.fillStyle = 'rgba(50,36,80,0.5)'; roundRect(ctx, px + 20, y, pw - 40, 130, 14); ctx.fill();
-  drawHeroSprite(mainHero().sprite, px + 96, y + 118, 104, { t: battle.t, attack: 0, armor: ar });
+  drawHeroSprite(kaelSprite(), px + 96, y + 122, 112, { t: battle.t, attack: 0 });
   txt(ar.name, px + 190, y + 40, 22, '#ffe08a', { weight: 900 });
-  txt(arNext ? `Próxima: ${arNext} em ${ar.toNext} renascimento(s)` : 'Armadura máxima!', px + 190, y + 74, 16, '#d8c8f0');
-  txt(ar.auraLv > 0 ? `Aura nível ${ar.auraLv}: cresce a cada renascimento` : 'Renasça para ganhar armadura e aura', px + 190, y + 102, 15, '#a898c0');
+  txt(arNext ? `Próxima: ${arNext} no nível ${G.tapLevel + ar.toNext} do ATAQUE` : 'Armadura máxima!', px + 190, y + 74, 16, '#d8c8f0');
+  txt('Ao renascer, o ATAQUE volta ao nível 1 e a armadura recomeça', px + 190, y + 102, 14, '#a898c0');
   y += 150;
   const bx = px + 60, bw = pw - 120, by = y, bh = 96;
   REBIRTH_BTN.x = bx; REBIRTH_BTN.y = by; REBIRTH_BTN.w = bw; REBIRTH_BTN.h = bh;
