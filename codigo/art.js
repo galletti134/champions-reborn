@@ -7,7 +7,10 @@
 const IMG = {};
 const SPRITE_LIST = [
   'boss-dragao','boss-rei-goblin','boss-demonio','mon-goblin','mon-esqueleto','mon-orco','mon-golem',
-  'hero-kael','kael-00','kael-01','kael-02','kael-03','kael-04','kael-05','kael-10','kael-15','kael-20','kael-25','kael-30','kael-35','kael-40','hero-lyra','hero-eldrin','hero-vex','hero-siria','hero-malok',
+  'hero-kael','kael-00','kael-01','kael-02','kael-03','kael-04','kael-05','kael-10','kael-15','kael-20','kael-25','kael-30','kael-35','kael-40',
+  'kael-forma1-1','kael-forma1-2','kael-forma1-3','kael-forma1-4','kael-forma1-5','kael-forma1-6','kael-forma1-7','kael-forma1-8',
+  'kael-forma2-1','kael-forma2-2','kael-forma2-3','kael-forma2-4','kael-forma2-5','kael-forma2-6','kael-forma2-7','kael-forma2-8',
+'hero-lyra','hero-eldrin','hero-vex','hero-siria','hero-malok',
   'hero-brann','hero-nyx','hero-zara',
   'bg-floresta','bg-deserto','bg-gelo','bg-vulcao','bg-abismo','bg-ruinas','bg-caverna','bg-ceu'
 ];
@@ -103,7 +106,9 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   const w = (im.width / im.height) * h * (1 + kick * 0.06 + pop);
 
   // anda/balança de leve; o chefe furioso treme mais
-  const sway = Math.sin(t * (1.7 + rage * 5)) * (0.018 + rage * 0.025) + kick * kdir * 0.035;
+  // recoil: empurrado para trás pelo golpe (sobe um pouco, achata e tomba para longe de quem bateu)
+  const rc = opt.recoil || 0;
+  const sway = Math.sin(t * (1.7 + rage * 5)) * (0.018 + rage * 0.025) + kick * kdir * 0.035 + rc * kdir * 0.09;
   // pulinho da entrada (só no monstro comum que chega andando)
   const hop = opt.hop ? Math.abs(Math.sin(spawn * Math.PI * 3)) * 26 * (1 - spawn) : 0;
 
@@ -111,9 +116,10 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
   const cy = footY - h * 0.5 - hop;
 
   ctx.save();
-  ctx.translate(cx + (opt.offX || 0), cy + breathe);
+  const lift = rc * pxHeight * 0.05;
+  ctx.translate(cx + (opt.offX || 0) + rc * kdir * pxHeight * 0.03, cy + breathe - lift);
   ctx.rotate(sway);
-  ctx.scale(1, sq);
+  ctx.scale(1 + rc * 0.05, sq * (1 - rc * 0.07));
   const baseA = opt.alpha === undefined ? 1 : opt.alpha;
   ctx.globalAlpha = (1 - dead * 0.9) * baseA;
 
@@ -125,7 +131,7 @@ function drawMonsterSprite(name, cx, footY, pxHeight, opt) {
     ctx.globalAlpha = 0.4 * (1 - hop / 60);
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(0, h * 0.5 + hop, w * 0.32, pxHeight * 0.045, 0, 0, 7);
+    ctx.ellipse(0, h * 0.5 + hop + lift, w * 0.32, pxHeight * 0.045, 0, 0, 7);   // a sombra fica no chão
     ctx.fill();
     ctx.restore();
   }

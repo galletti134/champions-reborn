@@ -139,7 +139,8 @@ function handleTap(gx, gy) {
   const isCrit = Math.random() < critChance();
   const dmg = clickDamage() * (isCrit ? BAL.critMult : 1) * (battle.freeze > 0 ? 2 : 1);   // congelado: toque x2
   battle.playerSwing = 1;                    // o principal golpeia
-  hitEnemy(dmg, 'tap', isCrit);
+  kaelSwing();                               // quadros do golpe (quando o visual tem animação)
+  hitEnemy(dmg, 'tap', isCrit, { fromX: gx });
   // marca visual no ponto tocado
   battle.fx.push({ kind: 'ring', x: gx, y: gy, color: isCrit ? '#ffcf3a' : '#ffffff', age: 0, life: 0.22 });
   spawnParticles(gx, gy, isCrit ? '#ffcf3a' : '#fff3b0', isCrit ? 8 : 4, { min: 60, max: 220, life: 0.3, r: 3 });

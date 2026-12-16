@@ -93,6 +93,11 @@ function drawHUD() {
     roundRect(ctx, bx, by, bw, bh, 9); ctx.fill();
     ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
     const frac = clamp(e.hp / e.maxHp, 0, 1);
+    const gfrac = clamp((e.ghost === undefined ? e.hp : e.ghost) / e.maxHp, 0, 1);
+    if (gfrac > frac) {                               // rastro claro do dano que acabou de entrar
+      ctx.fillStyle = '#fff1c8';
+      roundRect(ctx, bx, by, bw * gfrac, bh, 9); ctx.fill();
+    }
     if (frac > 0) {
       const hg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
       hg.addColorStop(0, e.boss ? '#ff5a3a' : '#d9374f');

@@ -39,6 +39,43 @@ const HERO_SLOTS = [
 
 function heroFootY() { return GROUND_Y + 210; }
 
+// ------------------------------------------------- golpe animado do herói principal
+// Cada FORMA (visual de KAEL_TIERS em core.js) pode ter a sua folha de golpe. As folhas originais ficam em
+// codigo/arte-fonte/ e os quadros recortados em assets/<prefixo>1..N.webp (mesmo enquadramento em todas).
+// Forma sem entrada aqui (ou com imagem faltando) usa a imagem parada de antes.
+// O quadro 1 é a pose de espera. Cada toque toca os quadros 2 a N; se você tocar de novo no meio do golpe,
+// ao terminar ele emenda outro golpe (tocando sem parar, fica em loop).
+const KAEL_SWINGS = {
+  'kael-00': { prefix: 'kael-forma1-', n: 8 },   // forma 1: roupas + espada de madeira (campeao1-golpe-folha-v5-madeira.jpg)
+  'kael-05': { prefix: 'kael-forma2-', n: 8 }    // forma 2: Armadura de Ferro, nível 15 (campeao2-golpe-folha.webp)
+};
+const KAEL_SWING = {
+  fps: 20,              // quadros por segundo do golpe (7 quadros = ~0,35 s por golpe)
+  height: 383           // altura do quadro na tela (o personagem fica com ~300 px)
+};
+const kaelAnim = { f: 0, on: false, again: false };
+// quadros da forma atual, ou null se ela não tiver animação (ou se as imagens ainda não carregaram)
+function kaelSwingFrames() {
+  const s = KAEL_SWINGS[kaelSprite()];
+  if (!s) return null;
+  const fr = [];
+  for (let i = 1; i <= s.n; i++) fr.push(s.prefix + i);
+  return fr.every(n => IMG[n] && IMG[n].naturalWidth) ? fr : null;
+}
+function kaelSwing() {
+  if (!kaelAnim.on) { kaelAnim.on = true; kaelAnim.f = 1; kaelAnim.again = false; }
+  else kaelAnim.again = true;                  // tocou durante o golpe: emenda mais um
+}
+function updateKaelAnim(dt) {
+  if (!kaelAnim.on) return;
+  kaelAnim.f += dt * KAEL_SWING.fps;
+  const s = KAEL_SWINGS[kaelSprite()], n = s ? s.n : 1;
+  if (kaelAnim.f >= n) {
+    if (kaelAnim.again) { kaelAnim.f = 1 + (kaelAnim.f - n); kaelAnim.again = false; }
+    else { kaelAnim.f = 0; kaelAnim.on = false; }
+  }
+}
+
 // ------------------------------------------------------------ ataque dos aliados
 // Cada aliado ataca no SEU ritmo. O dano por golpe é DPS x intervalo, então o DPS
 // médio (e o balanceamento) continua exatamente o mesmo; só muda a sensação.
@@ -118,7 +155,7 @@ function resolveShot(s) {
                    age: 0, life: s.kind === 'slash' ? 0.26 : 0.22, rot: rand(-0.9, 0.9) });
   spawnParticles(s.to.x, s.to.y, s.color, 6, { min: 100, max: 300, life: 0.35, r: 4 });
   sfx('hit');
-  if (e && s.e === e && !e.isDead && battle.state === 'fighting') hitEnemy(s.dmg, 'ally', false, { color: s.color, inflight: true });
+  if (e && s.e === e && !e.isDead && battle.state === 'fighting') hitEnemy(s.dmg, 'ally', false, { color: s.color, inflight: true, fromX: s.from.x });
 }
 
 function updateShots(dt) {
@@ -303,7 +340,15 @@ function hitEnemy(amount, src, isCrit, opt) {
   e.hp -= dmg;
   if (src === 'tap') e.hurt = 0.14;          // aliados batem muitas vezes por segundo: sem flash
   e.kick = Math.max(e.kick || 0, src === 'tap' ? (isCrit ? 1 : 0.7) : 0.3);   // tremida do monstro
-  e.kdir = -(e.kdir || 1);
+  // RECUO (só visual): o golpe empurra o monstro para trás e ele volta como uma mola,
+  // tombando para o lado oposto de quem bateu. Golpe grande (fração alta da vida) empurra mais.
+  const fromX = opt && opt.fromX !== undefined ? opt.fromX : e.x + rand(-1, 1);
+  e.kdir = fromX < e.x ? 1 : -1;
+  const big = clamp(dmg / e.maxHp * (e.boss ? 25 : 8), 0, 1);
+  const imp = src === 'tap' ? (isCrit ? 1.5 : 0.9) : (e.boss ? 0.35 : 0.2);
+  e.recoilV = Math.min(18, (e.recoilV || 0) + (imp + big) * (e.boss ? 9 : 7));
+  if (e.boss && src !== 'tap') e.hurt = Math.max(e.hurt || 0, 0.05);   // chefe pisca leve com os aliados
+  e.lastHit = battle.t;
   if (src === 'tap') {
     G.taps++; if (isCrit) G.crits++;
     const ms = track('taps', 1).concat(isCrit ? track('crits', 1) : []);
@@ -429,6 +474,7 @@ function updateBattle(dt) {
 
   updateParticles(dt);
   updateShots(dt);
+  updateKaelAnim(dt);
   updateExtras(dt);
 
   // popups
@@ -445,6 +491,15 @@ function updateBattle(dt) {
 
   if (e.spawnAnim < 1) e.spawnAnim = Math.min(1, e.spawnAnim + dt * (e.boss ? 4 : 2.5));
   if (e.kick > 0) e.kick = Math.max(0, e.kick - dt * 5);
+  // mola do recuo (volta para o lugar balançando um pouco)
+  if (e.recoil || e.recoilV) {
+    e.recoilV = (e.recoilV || 0) + (-220 * (e.recoil || 0) - 16 * e.recoilV) * dt;
+    e.recoil = clamp((e.recoil || 0) + e.recoilV * dt, -0.6, 1);
+    if (Math.abs(e.recoil) < 0.002 && Math.abs(e.recoilV) < 0.02) e.recoil = e.recoilV = 0;
+  }
+  // "rastro" da barra de vida: fica parado um instante e depois desce até a vida atual
+  if (e.ghost === undefined || e.ghost < e.hp) e.ghost = e.hp;
+  else if (battle.t - (e.lastHit || 0) > 0.35) e.ghost = Math.max(e.hp, e.ghost - e.maxHp * 0.8 * dt);
   if (e.raged) e.rageK = Math.min(1, e.rageK + dt * 2);
 
   // entrada do chefe: cai, treme a tela, e só então o tempo e os golpes começam
@@ -676,7 +731,7 @@ function drawBattle() {
   ctx.save();
   ctx.translate(shakeX, shakeY);
   drawMonsterSprite(e.sprite, e.x, e.y + dropY, (e.boss ? 860 : 660),
-    { t, hurt: e.hurt, dead: e.dead, spawn: e.spawnAnim, kick: e.kick, kdir: e.kdir, rage: e.rageK,
+    { t, hurt: e.hurt, dead: e.dead, spawn: e.spawnAnim, kick: e.kick, kdir: e.kdir, rage: e.rageK, recoil: e.recoil || 0,
       hop: !e.boss, offX: enterX, tc: tc && tc[0], ta: tc && tc[1], alpha: vanishA });
   ctx.restore();
 
@@ -697,7 +752,13 @@ function drawBattle() {
   // ---- principal
   const mh = mainHero();
   const swing = battle.playerSwing || 0;                       // 0..1, decai com o tempo
-  drawHeroSprite(kaelSprite(), MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost });
+  const kFrames = kaelSwingFrames();
+  if (kFrames) {                                               // forma com golpe animado
+    const fr = kFrames[kaelAnim.on ? Math.min(kFrames.length - 1, Math.floor(kaelAnim.f)) : 0];
+    drawHeroSprite(fr, MAIN_SLOT.x, yh + 16, KAEL_SWING.height, { t, attack: swing * 0.3, cheer: battle.cheerT / 0.9, droop: lost });
+  } else {
+    drawHeroSprite(kaelSprite(), MAIN_SLOT.x, yh + 16, 288, { t, attack: swing, cheer: battle.cheerT / 0.9, droop: lost });
+  }
   // anel de destaque sob o principal
   ctx.save();
   ctx.globalAlpha = 0.5 + Math.sin(t * 3) * 0.15;
