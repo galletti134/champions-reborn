@@ -10,6 +10,7 @@ const SPRITE_LIST = [
   'hero-kael','kael-00','kael-01','kael-02','kael-03','kael-04','kael-05','kael-10','kael-15','kael-20','kael-25','kael-30','kael-35','kael-40',
   'kael-forma1-1','kael-forma1-2','kael-forma1-3','kael-forma1-4','kael-forma1-5','kael-forma1-6','kael-forma1-7','kael-forma1-8',
   'kael-forma2-1','kael-forma2-2','kael-forma2-3','kael-forma2-4','kael-forma2-5','kael-forma2-6','kael-forma2-7','kael-forma2-8',
+  'kael-forma3-1','kael-forma3-2','kael-forma3-3','kael-forma3-4','kael-forma3-5','kael-forma3-6','kael-forma3-7','kael-forma3-8',
 'hero-lyra','hero-eldrin','hero-vex','hero-siria','hero-malok',
   'hero-brann','hero-nyx','hero-zara',
   'bg-floresta','bg-deserto','bg-gelo','bg-vulcao','bg-abismo','bg-ruinas','bg-caverna','bg-ceu'

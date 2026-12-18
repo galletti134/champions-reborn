@@ -47,7 +47,8 @@ function heroFootY() { return GROUND_Y + 210; }
 // ao terminar ele emenda outro golpe (tocando sem parar, fica em loop).
 const KAEL_SWINGS = {
   'kael-00': { prefix: 'kael-forma1-', n: 8 },   // forma 1: roupas + espada de madeira (campeao1-golpe-folha-v5-madeira.jpg)
-  'kael-05': { prefix: 'kael-forma2-', n: 8 }    // forma 2: Armadura de Ferro, nível 15 (campeao2-golpe-folha.webp)
+  'kael-05': { prefix: 'kael-forma2-', n: 8 },   // forma 2: Armadura de Ferro, nível 15 (campeao2-golpe-folha.webp)
+  'kael-10': { prefix: 'kael-forma3-', n: 8 }    // forma 3: armadura de cristal, nível 30 (campeao3-golpe-folha.jpg)
 };
 const KAEL_SWING = {
   fps: 20,              // quadros por segundo do golpe (7 quadros = ~0,35 s por golpe)
